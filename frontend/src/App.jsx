@@ -1,90 +1,71 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { LoginView } from "./components/auth/LoginView";
 import { ProjectSelector } from "./components/projects/ProjectSelector";
 import { MainApp } from "./components/layout/MainApp";
-import { ThemeProvider } from "./context/ThemeContext";
-import { ModelsProvider } from "./context/ModelsContext";
-import { ToastProvider } from "./context/ToastContext";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
-import { Loader } from "./components/common/Loader";
+import { Loading } from "./components/ui/Spinner";
+import { ThemeProvider } from "./context/ThemeContext";
+import { ModelsProvider, useModels } from "./context/ModelsContext";
+import { ToastProvider } from "./context/ToastContext";
 import { useAuth } from "./hooks/useAuth";
 import { useProjects } from "./hooks/useProjects";
 
 function AppContent() {
-  const {
-    isAuthenticated,
-    loading: authLoading,
-    error: authError,
-    login,
-    logout,
-  } = useAuth();
-
+  const { isAuthenticated, checking, loading, error, login, logout } = useAuth();
+  const { loadModels } = useModels();
   const [project, setProject] = useState(null);
-  const [view, setView] = useState("create");
+  const [view, setView] = useState("review");
 
-  // Handle Logout Wrapper to clear local state
-  // Defined early to pass to useProjects for 401 handling
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     await logout();
-    setProject(null);
-    setView("create");
+    try {
+      sessionStorage.clear(); // Unposted reviews contain source code
+    } catch {
+      // Nothing was stored
+    }
     window.location.href = "/";
-  };
+  }, [logout]);
 
-  const {
-    projects,
-    loading: projectsLoading,
-    error: projectsError,
-    hasMore,
-    handleSearch,
-    handleLoadMore,
-    loadProjects,
-  } = useProjects(isAuthenticated, handleLogout);
+  const projects = useProjects(isAuthenticated, handleLogout);
 
-  // If initial auth check is running
-  if (authLoading && !isAuthenticated && !authError) {
-    // NOTE: useAuth sets loading=true initially.
-    // We only want to show loader if we don't have a result yet.
+  useEffect(() => {
+    if (isAuthenticated) loadModels();
+  }, [isAuthenticated, loadModels]);
+
+  if (checking) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader size="lg" text="Checking authentication..." />
-      </div>
+      <main className="mx-auto max-w-5xl px-6">
+        <Loading>Checking your session</Loading>
+      </main>
     );
   }
 
-  // Combined error from auth or projects (if critical)
-  // For project errors, we might just show them within the selector
+  if (!isAuthenticated) return <LoginView loading={loading} error={error} onLogin={login} />;
+
+  if (!project) {
+    return (
+      <ProjectSelector
+        projects={projects.projects}
+        loading={projects.loading}
+        error={projects.error}
+        hasMore={projects.hasMore}
+        onSearch={projects.handleSearch}
+        onLoadMore={projects.handleLoadMore}
+        setProject={setProject}
+        logout={handleLogout}
+      />
+    );
+  }
 
   return (
-    <>
-      {!isAuthenticated ? (
-        <LoginView loading={authLoading} error={authError} onLogin={login} />
-      ) : !project ? (
-        <ProjectSelector
-          projects={projects}
-          loading={projectsLoading}
-          error={projectsError}
-          setProject={setProject}
-          logout={handleLogout}
-          onRetry={() => loadProjects(1, "", true)}
-          onSearch={handleSearch}
-          onLoadMore={handleLoadMore}
-          hasMore={hasMore}
-        />
-      ) : (
-        <MainApp
-          project={project}
-          view={view}
-          setView={setView}
-          onBack={() => {
-            setProject(null);
-            // Optional: refresh projects when returning
-            loadProjects(1, "", true);
-          }}
-          logout={handleLogout}
-        />
-      )}
-    </>
+    <MainApp
+      key={project.id}
+      project={project}
+      view={view}
+      setView={setView}
+      onBack={() => setProject(null)}
+      logout={handleLogout}
+    />
   );
 }
 

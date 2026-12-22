@@ -22,7 +22,7 @@ const finding = (extra = {}) => ({
 });
 
 /** Fake GitLab and Mistral behind axios. Returns the list of GitLab writes. */
-function fakeApis({ review, content = { title: "Add name", description: "Adds name" }, diffs, discussions = [[]] }) {
+function fakeApis({ review, content = { title: "Add name", description: "Adds name" }, diffs, discussions = [[]], reject = [] }) {
   const writes = [];
   axios.defaults.adapter = async (config) => {
     const reply = (data, status = 200, headers = {}) => {
@@ -40,6 +40,7 @@ function fakeApis({ review, content = { title: "Add name", description: "Adds na
       return reply({ choices: [{ message: { content: JSON.stringify(answer) } }] });
     }
     if (config.method !== "get") {
+      if (reject.some((path) => url.endsWith(path))) return reply({ message: "Rejected" }, 400);
       writes.push({ method: config.method, url, body });
       return reply({ iid: 7, web_url: "https://gitlab.com/mr/7" }, 201);
     }
@@ -58,94 +59,127 @@ function fakeApis({ review, content = { title: "Add name", description: "Adds na
   return writes;
 }
 
-const review = () => mrService.reviewExistingMR("token", 1, 7, "mistral-large", "key");
+const review = () => mrService.reviewMR("token", 1, 7, "mistral-large", "key");
+const post = (comments) => mrService.postComments("token", 1, 7, comments);
 const inline = (writes) => writes.filter((w) => w.url.endsWith("/discussions"));
 const notes = (writes) => writes.filter((w) => w.url.endsWith("/notes")).map((w) => w.body.body);
 
-test("AI failure is an error and writes nothing to the MR", async () => {
-  const writes = fakeApis({ review: () => null });
-  await assert.rejects(review(), /AI review failed/);
-  assert.deepEqual(writes, []);
-});
-
-test("malformed AI answer is a failure, not an all-clear", async () => {
-  const writes = fakeApis({ review: () => ({ result: "fine" }) });
-  await assert.rejects(review(), /AI review failed/);
-  assert.deepEqual(writes, []);
-});
-
-test("review never changes the title or description", async () => {
+test("review returns findings with code and writes nothing", async () => {
   const writes = fakeApis({ review: () => ({ comments: [finding()] }) });
-  await review();
-  assert.equal(writes.some((w) => w.method === "put"), false);
+  const result = await review();
+  assert.deepEqual(writes, []);
+  assert.equal(result.status, "issues");
+
+  const [found] = result.findings;
+  assert.equal(found.confirmed, true);
+  assert.equal(found.lineId, "N11");
+  assert.deepEqual(found.snippet.find((row) => row.target), {
+    type: "added", oldLine: undefined, newLine: 11, text: "  const name = u.name.trim();", target: true,
+  });
 });
 
-test("clean review posts the all-clear", async () => {
+test("clean review writes nothing either", async () => {
   const writes = fakeApis({ review: () => ({ comments: [] }) });
-  const result = await review();
-  assert.equal(result.comments.status, "clean");
-  assert.match(notes(writes)[0], /No major issues found/);
+  assert.equal((await review()).status, "clean");
+  assert.deepEqual(writes, []);
+});
+
+test("AI failure and malformed answers are errors, not an all-clear", async () => {
+  fakeApis({ review: () => null });
+  await assert.rejects(review(), /AI review failed/);
+  fakeApis({ review: () => ({ result: "fine" }) });
+  await assert.rejects(review(), /AI review failed/);
 });
 
 test("partly failed review says so and keeps its findings", async () => {
-  const big = `@@ -0,0 +1,1 @@\n+${"x".repeat(26000)}`;
-  const writes = fakeApis({
+  fakeApis({
     diffs: [
       { old_path: "src/a.js", new_path: "src/a.js", diff: DIFF },
-      { old_path: "src/big.js", new_path: "src/big.js", diff: big },
+      { old_path: "src/big.js", new_path: "src/big.js", diff: `@@ -0,0 +1,1 @@\n+${"x".repeat(26000)}` },
     ],
     review: (prompt) => (prompt.includes("### File: src/big.js") ? null : { comments: [finding()] }),
   });
-  const { comments } = await review();
-  assert.equal(comments.status, "partial");
-  assert.equal(inline(writes).length, 1);
-  assert.match(notes(writes)[0], /1 of 2 parts/);
+  const result = await review();
+  assert.equal(result.status, "partial");
+  assert.equal(result.findings.length, 1);
+  assert.deepEqual([result.failedChunks, result.totalChunks], [1, 2]);
 });
 
-test("a human comment on the file does not suppress findings", async () => {
-  const human = { notes: [{ body: "nit: rename", position: { new_path: "src/a.js", new_line: 11 } }] };
-  const writes = fakeApis({ review: () => ({ comments: [finding()] }), discussions: [[human]] });
-  const { comments } = await review();
-  assert.equal(comments.posted, 1);
-  assert.equal(inline(writes)[0].body.position.new_line, 11);
+test("code that is not on the line is flagged as unconfirmed", async () => {
+  fakeApis({ review: () => ({ comments: [finding({ code: "eval(input)" })] }) });
+  const { findings } = await review();
+  assert.equal(findings[0].confirmed, false);
+  assert.deepEqual(findings[0].snippet, []);
 });
 
-test("the same finding is not posted twice, even from a later page", async () => {
-  let writes = fakeApis({ review: () => ({ comments: [finding()] }) });
-  await review();
-  const posted = { notes: [{ body: inline(writes)[0].body.body }] };
+test("only the comments sent are posted, with the user's edits", async () => {
+  fakeApis({ review: () => ({ comments: [finding(), finding({ lineId: "N12", code: "return name;" })] }) });
+  const { findings } = await review();
 
-  writes = fakeApis({
-    review: () => ({ comments: [finding({ comment: "**Issue:** Reworded." })] }),
-    discussions: [[], [posted]],
-  });
-  const { comments } = await review();
-  assert.deepEqual(writes, []);
-  assert.equal(comments.duplicates, 1);
-  assert.equal(comments.status, "issues");
-});
-
-test("a finding without a confirmed line goes to the summary", async () => {
-  const writes = fakeApis({ review: () => ({ comments: [finding({ code: "eval(input)" })] }) });
-  const { comments } = await review();
-  assert.equal(inline(writes).length, 0);
-  assert.match(notes(writes)[0], /without a confirmed line[\s\S]*src\/a\.js/);
-  assert.equal(comments.posted, 1);
-});
-
-test("create does not open an MR when the AI cannot write its content", async () => {
-  const writes = fakeApis({ review: () => null, content: null });
-  await assert.rejects(
-    mrService.createAndReviewMR("token", 1, "mistral-large", { source_branch: "x", target_branch: "main" }, "key"),
-  );
-  assert.deepEqual(writes, []);
-});
-
-test("create reports a failed review on the MR it opened", async () => {
   const writes = fakeApis({ review: () => null });
-  const result = await mrService.createAndReviewMR("token", 1, "mistral-large", { source_branch: "x", target_branch: "main" }, "key");
-  assert.equal(result.comments.status, "failed");
-  assert.match(notes(writes)[0], /has not been reviewed/);
+  const { results } = await post([{ ...findings[1], comment: "Edited by me" }]);
+  assert.deepEqual(results, [{ id: findings[1].id, result: "inline" }]);
+  assert.equal(writes.length, 1);
+  assert.match(inline(writes)[0].body.body, /^Edited by me/);
+  assert.equal(inline(writes)[0].body.position.new_line, 12);
+});
+
+test("posting follows the code when a push moved it", async () => {
+  const moved = DIFF.replace("@@ -10,3 +10,4 @@", "@@ -10,3 +50,4 @@");
+  const writes = fakeApis({ review: () => null, diffs: [{ old_path: "src/a.js", new_path: "src/a.js", diff: moved }] });
+  await post([finding({ id: "1" })]);
+  assert.equal(inline(writes)[0].body.position.new_line, 51);
+});
+
+test("posting without a confirmed line makes a general comment", async () => {
+  const writes = fakeApis({ review: () => null });
+  const { results } = await post([finding({ id: "1", code: "eval(input)" })]);
+  assert.equal(results[0].result, "general");
+  assert.equal(inline(writes).length, 0);
+  assert.match(notes(writes)[0], /src\/a\.js/);
+});
+
+test("a rejected line falls back, and a full failure is reported per comment", async () => {
+  fakeApis({ review: () => null, reject: ["/discussions"] });
+  assert.equal((await post([finding({ id: "1" })])).results[0].result, "general");
+  fakeApis({ review: () => null, reject: ["/discussions", "/notes"] });
+  assert.deepEqual((await post([finding({ id: "1" })])).results, [{ id: "1", result: "failed", error: "Rejected" }]);
+});
+
+test("a human comment does not suppress findings", async () => {
+  const human = { notes: [{ body: "nit: rename", position: { new_path: "src/a.js", new_line: 11 } }] };
+  fakeApis({ review: () => ({ comments: [finding()] }), discussions: [[human]] });
+  assert.equal((await review()).findings.length, 1);
+});
+
+test("a posted finding is not found or posted again, even from a later page", async () => {
+  let writes = fakeApis({ review: () => null });
+  await post([finding({ id: "1" })]);
+  const discussions = [[], [{ notes: [{ body: inline(writes)[0].body.body }] }]];
+
+  writes = fakeApis({ review: () => ({ comments: [finding({ comment: "Reworded." })] }), discussions });
+  const again = await review();
+  assert.deepEqual([again.status, again.findings.length, again.duplicates, again.earlierComments], ["clean", 0, 1, 1]);
+  assert.equal((await post([finding({ id: "1" })])).results[0].result, "duplicate");
+  assert.deepEqual(writes, []);
+});
+
+test("generated content is a proposal and writes nothing", async () => {
+  const writes = fakeApis({ review: () => null });
+  const forMR = await mrService.generateContent("token", 1, { mrIid: 7 }, "mistral-large", "key");
+  assert.equal(forMR.title, "Add name");
+  assert.deepEqual(forMR.current, { title: "Mine", description: "Mine" });
+
+  const forBranches = await mrService.generateContent(
+    "token", 1, { source_branch: "x", target_branch: "main" }, "mistral-large", "key",
+  );
+  assert.equal(forBranches.current, null);
+  assert.deepEqual(writes, []);
+});
+
+test("content generation fails loudly when the AI fails", async () => {
+  fakeApis({ review: () => null, content: null });
+  await assert.rejects(mrService.generateContent("token", 1, { mrIid: 7 }, "mistral-large", "key"));
 });
 
 test("no Gemini model that Google has shut down is offered", () => {

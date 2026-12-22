@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="/favicon.png" />
 
     <!-- Browser Theme Color (will be updated dynamically by ThemeContext) -->
-    <meta name="theme-color" content="#0F0E17" />
+    <meta name="theme-color" content="#141922" />
 
     <!-- Mobile Safari -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,23 +21,27 @@
     <!-- Android Chrome -->
     <meta name="mobile-web-app-capable" content="yes" />
 
-    <!-- Set theme color immediately based on saved preference -->
+    <!-- Apply the saved theme before the first paint -->
     <script>
       (function () {
-        const savedTheme = localStorage.getItem("theme") || "dark";
-        const themeColor = savedTheme === "dark" ? "#0F0E17" : "#FAFAFF";
+        let theme = "dark";
+        try {
+          theme = localStorage.getItem("theme") || "dark";
+        } catch (_) {}
+        document.documentElement.classList.add(theme);
         document
           .querySelector('meta[name="theme-color"]')
-          .setAttribute("content", themeColor);
+          .setAttribute("content", theme === "dark" ? "#141922" : "#F6F7F9");
       })();
     </script>
 
     <title>GitLab AI Review</title>
     <style>
-      body {
-        margin: 0;
-        background-color: #0f0e17; /* Match tailwind config background */
-        color: #ffffff;
+      html {
+        background-color: #f6f7f9;
+      }
+      html.dark {
+        background-color: #141922;
       }
     </style>
   </head>

@@ -1,101 +1,60 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { api } from "../utils/api";
-import { useToast } from "./ToastContext";
 
 const ModelsContext = createContext();
+const STORAGE_KEY = "ai_model";
+
+const remembered = () => {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
 
 /**
- * Models Provider - Fetches AI models once per session
- * This prevents unnecessary API calls when switching between tabs
+ * Holds the AI models this user can run and the one they chose.
+ * The choice is remembered, so it does not have to be made for every review.
  */
 export function ModelsProvider({ children }) {
   const [models, setModels] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [model, setModelState] = useState("");
   const [error, setError] = useState(null);
 
-  const { error: toastError } = useToast();
-
-  useEffect(() => {
-    loadModels(true);
-  }, []); // Only run once on mount
-
-  const loadModels = async (isInitial = false) => {
+  // Runs after sign-in, because the list depends on the user's AI provider
+  const loadModels = useCallback(async () => {
+    setError(null);
     try {
-      setLoading(true);
       const data = await api("/config/models", null, "GET");
-
-      if (data && Array.isArray(data)) {
-        setModels(data.map((m) => ({ label: m.label, value: m.key })));
-        console.log(`✅ Loaded ${data.length} AI models`);
-      } else {
-        throw new Error("Invalid models data received");
-      }
+      const saved = remembered();
+      const initial = data.find((m) => m.key === saved) || data.find((m) => m.recommended) || data[0];
+      setModels(data.map((m) => ({ label: m.label, value: m.key })));
+      setModelState(initial?.key || "");
+      if (!initial) setError("No AI model is available for the provider you signed in with.");
     } catch (err) {
-      console.error("Failed to load AI models:", err.message);
-      setError(err.message);
-      // Always inform user — even on initial load — that fallback models are being used
-      toastError(
-        isInitial
-          ? "Could not fetch AI models from server. Using built-in defaults."
-          : (err.message || "Failed to load models"),
-      );
-
-      // Fallback to default models if API fails
-      setModels([
-        {
-          label: "Gemini 2.5 Pro (gemini-2.5-pro) - Adv Free Tier",
-          value: "gemini-2.5-pro",
-        },
-        {
-          label: "Gemini 2.5 Flash (gemini-2.5-flash) - Free Tier Fast",
-          value: "gemini-2.5-flash",
-        },
-        {
-          label:
-            "Gemini 2.5 Flash Lite (gemini-2.5-flash-lite) - Free Tier Lightweight",
-          value: "gemini-2.5-flash-lite",
-        },
-        {
-          label: "Gemini 3.8 Flash (gemini-3.8-flash) - Balanced",
-          value: "gemini-3.8-flash",
-        },
-        {
-          label: "Gemini 3.5 Flash Lite (gemini-3.5-flash-lite) - Fast",
-          value: "gemini-3.5-flash-lite",
-        },
-        {
-          label: "Gemini 3.1 Flash Lite (gemini-3.1-flash-lite) - Lightweight - Recommended",
-          value: "gemini-3.1-flash-lite",
-        },
-      ]);
-      console.warn("Using fallback models");
-    } finally {
-      setLoading(false);
+      setError(`Could not load AI models. ${err.message}`);
     }
-  };
+  }, []);
 
-  const value = {
-    models,
-    loading,
-    error,
-    refetch: loadModels, // Allow manual refetch if needed
-  };
+  const setModel = useCallback((key) => {
+    setModelState(key);
+    try {
+      localStorage.setItem(STORAGE_KEY, key);
+    } catch {
+      // Private mode: the choice lasts until the page is closed
+    }
+  }, []);
 
-  return (
-    <ModelsContext.Provider value={value}>{children}</ModelsContext.Provider>
+  const value = useMemo(
+    () => ({ models, model, setModel, error, loadModels }),
+    [models, model, setModel, error, loadModels],
   );
+
+  return <ModelsContext.Provider value={value}>{children}</ModelsContext.Provider>;
 }
 
-/**
- * Hook to access AI models
- * @returns {{ models: Array, loading: boolean, error: string|null, refetch: Function }}
- */
 export function useModels() {
   const context = useContext(ModelsContext);
-
-  if (!context) {
-    throw new Error("useModels must be used within ModelsProvider");
-  }
-
+  if (!context) throw new Error("useModels must be used within ModelsProvider");
   return context;
 }

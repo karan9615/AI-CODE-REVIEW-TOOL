@@ -1,27 +1,49 @@
 import { body, validationResult } from "express-validator";
 
+const projectId = body("projectId").notEmpty().withMessage("Project ID is required");
+const mrIid = body("mrIid").notEmpty().withMessage("MR IID is required");
+const model = body("model").isString().notEmpty().withMessage("Model is required");
+const projectContext = body("projectContext").optional().isString();
+
+const title = (field) =>
+  body(field)
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 255 })
+    .withMessage("Title must be 1 to 255 characters");
+
 // Validation Rules
+export const validateReview = [projectId, mrIid, model, projectContext];
+
+export const validateGenerateContent = [
+  projectId,
+  model,
+  projectContext,
+  body().custom((value) => {
+    if (value.mrIid || (value.source_branch && value.target_branch)) return true;
+    throw new Error("Give an MR IID, or a source and a target branch");
+  }),
+];
+
+export const validateComments = [
+  projectId,
+  mrIid,
+  body("comments").isArray({ min: 1, max: 100 }).withMessage("Choose 1 to 100 comments"),
+  body("comments.*.id").isString().notEmpty(),
+  body("comments.*.filePath").isString().notEmpty(),
+  body("comments.*.comment").isString().trim().notEmpty().withMessage("A comment cannot be empty"),
+  body(["comments.*.lineId", "comments.*.code", "comments.*.category"]).optional().isString(),
+];
+
+export const validateUpdateContent = [projectId, mrIid, title("title"), body("description").isString()];
+
 export const validateMRCreation = [
-  body("projectId").notEmpty().withMessage("Project ID is required"),
-  body("model").notEmpty().withMessage("Model is required").isString(),
-  body("projectContext").optional().isString(),
+  projectId,
   body("mr").isObject().withMessage("MR object is required"),
   body("mr.source_branch").notEmpty().withMessage("Source branch is required"),
   body("mr.target_branch").notEmpty().withMessage("Target branch is required"),
-];
-
-export const validateReview = [
-  body("projectId").notEmpty().withMessage("Project ID is required"),
-  body("mrIid").notEmpty().withMessage("MR IID is required"),
-  body("model").notEmpty().withMessage("Model is required"),
-  body("projectContext").optional().isString(),
-];
-
-export const validateUpdateContent = [
-  body("projectId").notEmpty().withMessage("Project ID is required"),
-  body("mrIid").notEmpty().withMessage("MR IID is required"),
-  body("model").notEmpty().withMessage("Model is required").isString(),
-  body("projectContext").optional().isString(),
+  title("mr.title"),
+  body("mr.description").optional().isString(),
 ];
 
 // Reusable middleware to handle validation errors

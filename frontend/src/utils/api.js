@@ -56,7 +56,7 @@ apiClient.interceptors.response.use(
  * Standardized API wrapper
  * Uses HTTP-only cookies for authentication (withCredentials: true)
  */
-export const api = async (path, body = {}, method = "POST") => {
+export const api = async (path, body = {}, method = "POST", { signal } = {}) => {
   try {
     const response = await apiClient({
       method: method.toLowerCase(),
@@ -64,10 +64,12 @@ export const api = async (path, body = {}, method = "POST") => {
       data: method !== "GET" ? body : undefined,
       params: method === "GET" ? body : undefined,
       headers: {},
+      signal,
     });
 
     return response.data;
   } catch (error) {
+    if (axios.isCancel(error)) throw error; // Cancelled by the user, not a failure
     console.error("API Error:", error);
 
     // Standardize error message extraction

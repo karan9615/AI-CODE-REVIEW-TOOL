@@ -1,5 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react';
 import { CheckCircle, XCircle, AlertCircle, Info, X } from 'lucide-react';
 
 const ToastContext = createContext();
@@ -20,18 +19,20 @@ const icons = {
 };
 
 const colors = {
-  success: 'bg-green-500/10 border-green-500/20 text-green-600 dark:text-green-400',
-  error: 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400',
-  warning: 'bg-yellow-500/10 border-yellow-500/20 text-yellow-600 dark:text-yellow-400',
-  info: 'bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400',
+  success: 'text-ok',
+  error: 'text-danger',
+  warning: 'text-warn',
+  info: 'text-accent-text',
 };
 
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
+  const nextId = useRef(0);
 
   const addToast = useCallback((message, type = 'info', duration = 5000) => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type, duration }]);
+    const id = nextId.current++;
+    // Repeating the same message replaces it instead of stacking up
+    setToasts((prev) => [...prev.filter((t) => t.message !== message), { id, message, type, duration }]);
 
     if (duration > 0) {
       setTimeout(() => {
@@ -51,33 +52,27 @@ export const ToastProvider = ({ children }) => {
   const warning = useCallback((message, duration) => addToast(message, 'warning', duration), [addToast]);
   const info = useCallback((message, duration) => addToast(message, 'info', duration), [addToast]);
 
+  const value = useMemo(
+    () => ({ addToast, removeToast, success, error, warning, info }),
+    [addToast, removeToast, success, error, warning, info],
+  );
+
   return (
-    <ToastContext.Provider value={{ addToast, removeToast, success, error, warning, info }}>
+    <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-        <AnimatePresence>
-          {toasts.map((toast) => {
-            const Icon = icons[toast.type];
-            return (
-              <motion.div
-                key={toast.id}
-                initial={{ opacity: 0, y: -20, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 100, scale: 0.95 }}
-                className={`flex items-start gap-3 p-4 rounded-xl border shadow-lg backdrop-blur-md pointer-events-auto ${colors[toast.type]}`}
-              >
-                <Icon size={20} className="flex-shrink-0 mt-0.5" />
-                <p className="flex-1 text-sm font-medium">{toast.message}</p>
-                <button
-                  onClick={() => removeToast(toast.id)}
-                  className="flex-shrink-0 hover:opacity-70 transition-opacity"
-                >
-                  <X size={16} />
-                </button>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
+      <div aria-live="polite" className="pointer-events-none fixed right-4 top-[72px] z-50 flex w-full max-w-sm flex-col gap-2 pl-8">
+        {toasts.map((toast) => {
+          const Icon = icons[toast.type];
+          return (
+            <div key={toast.id} className="pointer-events-auto flex items-start gap-3 rounded-md border border-control bg-panel p-4 shadow-lg">
+              <Icon size={20} aria-hidden="true" className={`mt-0.5 shrink-0 ${colors[toast.type]}`} />
+              <p className="flex-1">{toast.message}</p>
+              <button type="button" aria-label="Dismiss" onClick={() => removeToast(toast.id)} className="text-muted hover:text-ink">
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

@@ -65,6 +65,14 @@ export const getProjectMembers = async (token, projectId, search = "") => {
   return response.data;
 };
 
+/** GitLab's own explanation of a failed request, when it gave one. */
+export const errorMessage = (error) => {
+  const message = error.response?.data?.message || error.response?.data?.error;
+  if (!message) return error.message;
+  if (typeof message === "string") return message;
+  return Object.values(message).flat().join(". ");
+};
+
 export const createMR = async (token, pid, payload) =>
   (await client(token).post(`/projects/${pid}/merge_requests`, payload)).data;
 
@@ -83,13 +91,15 @@ export const comment = async (token, pid, iid, body) =>
  * @param {string} token - GitLab API token
  * @param {string|number} projectId - Project ID
  * @param {object} options - Query options
- * @returns {Promise<Array>} - Array of MR objects
+ * @returns {Promise<Object>} - {data: MR objects, pagination}
  */
 export const getMergeRequests = async (token, projectId, options = {}) => {
   const {
     state = "opened", // opened, closed, merged, all
     scope = "all", // created_by_me, assigned_to_me, all
-    perPage = 50,
+    page = 1,
+    perPage = 20,
+    search = "",
     orderBy = "updated_at",
     sort = "desc",
   } = options;
@@ -101,14 +111,19 @@ export const getMergeRequests = async (token, projectId, options = {}) => {
         params: {
           state,
           scope,
+          page,
           per_page: perPage,
           order_by: orderBy,
           sort,
+          ...(search && { search }),
         },
       },
     );
 
-    return response.data;
+    return {
+      data: response.data,
+      pagination: { nextPage: response.headers["x-next-page"] },
+    };
   } catch (error) {
     console.error("Failed to fetch merge requests:", error.message);
     throw error;
@@ -155,11 +170,7 @@ export const createInlineComment = async (token, projectId, mrIid, { body, posit
     );
     return response.data;
   } catch (error) {
-    throw new Error(
-      `Failed to create inline comment: ${JSON.stringify(
-        error.response?.data?.message || error.message,
-      )}`,
-    );
+    throw new Error(`Failed to create inline comment: ${errorMessage(error)}`);
   }
 };
 
@@ -170,7 +181,8 @@ export const compareBranches = async (token, projectId, from, to) => {
   const data = await client(token).get(
     `/projects/${projectId}/repository/compare`,
     {
-      params: { from, to, straight: true },
+      // Compare from the merge base, which is what the MR itself will show
+      params: { from, to, straight: false },
     },
   );
   return data.data.diffs;

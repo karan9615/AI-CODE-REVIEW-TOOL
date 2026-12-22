@@ -138,18 +138,28 @@ Frontend runs on http://localhost:5173
 
    - Choose the project where you want to create an MR
 
-3. **Create Merge Request**
+3. **Create a merge request** ("New merge request" tab)
 
-   - Select source branch (your feature branch)
-   - Select target branch (usually `main` or `develop`)
-   - Choose AI model (ChatGPT or Gemini)
-   - Click "Create & Review Merge Request"
+   - Select the source branch. The target is filled in with the project's default branch
+   - The AI proposes a title and description. Edit them, or write your own
+   - Nothing reaches GitLab until you click "Create merge request"
 
-4. **Review**
-   - AI analyzes the code changes
-   - Generates MR title and description
-   - Creates the MR in GitLab
-   - Posts inline review comments automatically
+4. **Review the code** ("Review" tab)
+   - Click "Review code" on a merge request
+   - Every finding is shown next to the code it is about. Nothing is posted yet
+   - Edit comments if needed, and tick the ones worth posting
+   - Findings marked "Line not confirmed" quote code that is not in the diff, so check those closely
+   - Click "Post comments". Only the ones you ticked are sent
+
+### API
+
+| Endpoint | Writes to GitLab | Purpose |
+| --- | --- | --- |
+| `POST /api/review-mr` | No | AI findings for an open merge request |
+| `POST /api/generate-content` | No | Proposed title and description |
+| `POST /api/post-comments` | Yes | Post the chosen comments |
+| `POST /api/update-content` | Yes | Save an approved title and description |
+| `POST /api/mr` | Yes | Create a merge request |
 
 ## 🔧 Technical Improvements Made
 

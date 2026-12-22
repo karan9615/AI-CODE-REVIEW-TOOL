@@ -1,161 +1,97 @@
 import { mrService } from "../services/mrService.js";
 import { isValidModel, getValidModelKeys } from "../config/aiConfig.js";
+import { errorMessage } from "../gitlab/gitlabService.js";
 
 /**
  * MR Controller - HTTP Request Handler Layer
  *
- * Controllers are thin wrappers that:
- * 1. Extract data from HTTP requests
- * 2. Validate request data
- * 3. Call service layer for business logic
- * 4. Format and send HTTP responses
- *
- * This keeps HTTP concerns separate from business logic,
- * making code more testable and maintainable.
+ * Thin wrappers that read the request, call the service and format the answer.
  */
 
-/**
- * Create a new Merge Request with AI review
- *
- * POST /api/mr
- *
- * Request Body:
- * {
- *   projectId: string|number,
- *   model: string (e.g., 'chatgpt', 'gemini'),
- *   mr: {
- *     source_branch: string,
- *     target_branch: string
- *   }
- * }
- *
- * @param {Request} req - Express request object
- * @param {Response} res - Express response object
- */
-export const createMR = async (req, res) => {
+/** The user's own AI key from the secure session cookie, or an API header. */
+const aiKey = (req) => req.session?.aiConfig?.apiKey || req.headers["x-ai-api-key"];
+
+/** Run a handler and turn failures into a JSON error the app can show. */
+const handle = (action, fn) => async (req, res) => {
   try {
-    const { projectId, model, mr, projectContext } = req.body;
-    const token = req.token; // Set by authMiddleware
-
-    // Validate AI model
-    if (!model || !isValidModel(model)) {
-      return res.status(400).json({
-        error: `Valid model is required. Available: ${getValidModelKeys().join(
-          ", ",
-        )}`,
-      });
-    }
-
-    // Extract custom AI API key from session (Secure Cookie)
-    const customApiKey = req.session?.aiConfig?.apiKey || req.headers["x-ai-api-key"];
-
-    // Call service layer for business logic
-    const result = await mrService.createAndReviewMR(
-      token,
-      projectId,
-      model,
-      mr,
-      customApiKey,
-      projectContext,
-    );
-
-    // Send success response
-    res.json(result);
+    res.json(await fn(req));
   } catch (e) {
-    console.error("MR creation failed:", e.response?.data || e.message);
-    res.status(500).json({
-      error: e.message,
-      details: e.response?.data,
-    });
+    const status = e.statusCode || (e.response?.status >= 400 && e.response.status < 500 ? e.response.status : 500);
+    console.error(`${action} failed:`, e.response?.data || e.message);
+    res.status(status).json({ error: errorMessage(e) });
   }
 };
 
+/** Reject unknown models before any work starts. */
+export const requireModel = (req, res, next) => {
+  if (isValidModel(req.body.model)) return next();
+  return res.status(400).json({
+    error: `Valid model is required. Available: ${getValidModelKeys().join(", ")}`,
+  });
+};
+
 /**
- * Review an existing Merge Request with AI
- *
  * POST /api/review-mr
- *
- * Request Body:
- * {
- *   projectId: string|number,
- *   mrIid: string|number,
- *   model: string (e.g., 'chatgpt', 'gemini')
- * }
- *
- * @param {Request} req - Express request object
- * @param {Response} res - Express response object
+ * Body: { projectId, mrIid, model, projectContext? }
+ * Returns findings for the user to check. Writes nothing to GitLab.
  */
-export const reviewMR = async (req, res) => {
-  try {
-    const { projectId, mrIid, model, projectContext } = req.body;
-    const token = req.token; // Set by authMiddleware
+export const reviewMR = handle("MR review", (req) => {
+  const { projectId, mrIid, model, projectContext } = req.body;
+  return mrService.reviewMR(req.token, projectId, mrIid, model, aiKey(req), projectContext);
+});
 
-    // Validate AI model
-    if (!model || !isValidModel(model)) {
-      return res.status(400).json({
-        error: `Valid model is required. Available: ${getValidModelKeys().join(
-          ", ",
-        )}`,
-      });
-    }
+/**
+ * POST /api/post-comments
+ * Body: { projectId, mrIid, comments: [{ id, filePath, lineId, code, category, comment }] }
+ */
+export const postComments = handle("Posting comments", (req) => {
+  const { projectId, mrIid, comments } = req.body;
+  return mrService.postComments(req.token, projectId, mrIid, comments);
+});
 
-    // Extract custom AI API key from session (Secure Cookie)
-    const customApiKey = req.session?.aiConfig?.apiKey || req.headers["x-ai-api-key"];
+/**
+ * POST /api/generate-content
+ * Body: { projectId, model, projectContext?, mrIid } or
+ *       { projectId, model, projectContext?, source_branch, target_branch }
+ * Returns a proposed title and description. Writes nothing to GitLab.
+ */
+export const generateContent = handle("Content generation", (req) => {
+  const { projectId, mrIid, source_branch, target_branch, model, projectContext } = req.body;
+  return mrService.generateContent(
+    req.token,
+    projectId,
+    { mrIid, source_branch, target_branch },
+    model,
+    aiKey(req),
+    projectContext,
+  );
+});
 
-    // Call service layer
-    const result = await mrService.reviewExistingMR(
-      token,
-      projectId,
-      mrIid,
-      model,
-      customApiKey,
-      projectContext,
-    );
+/**
+ * POST /api/update-content
+ * Body: { projectId, mrIid, title, description }
+ */
+export const updateMRContent = handle("MR update", async (req) => {
+  const { projectId, mrIid, title, description } = req.body;
+  const mr = await mrService.updateMR(req.token, projectId, mrIid, { title, description });
+  return { success: true, mr };
+});
 
-    // Send success response
-    res.json(result);
-  } catch (e) {
-    console.error("MR review failed:", e.response?.data || e.message);
-    res.status(500).json({
-      error: e.message,
-      details: e.response?.data,
-    });
-  }
-};
-
-export const updateMRContent = async (req, res) => {
-  try {
-    const { projectId, mrIid, model, projectContext } = req.body;
-    const token = req.token;
-
-    if (!projectId || !mrIid || !model) {
-      return res.status(400).json({
-        error: "projectId, mrIid, and model are required",
-      });
-    }
-
-    const customApiKey = req.session?.aiConfig?.apiKey || req.headers["x-ai-api-key"];
-
-    const result = await mrService.updateMRContent(
-      token,
-      projectId,
-      mrIid,
-      model,
-      customApiKey,
-      projectContext,
-    );
-
-    res.json({
-      success: true,
-      iid: result?.iid || mrIid,
-      url: result?.web_url || null,
-      title: result?.title || null,
-    });
-  } catch (e) {
-    console.error("MR update failed:", e.message);
-    res.status(500).json({
-      error: e.message,
-      details: e.response?.data,
-    });
-  }
-};
+/**
+ * POST /api/mr
+ * Body: { projectId, mr: { source_branch, target_branch, title, description, ... } }
+ */
+export const createMR = handle("MR creation", async (req) => {
+  const { projectId, mr } = req.body;
+  const { source_branch, target_branch, title, description, assignee_id, reviewer_ids, remove_source_branch } = mr;
+  const created = await mrService.createMR(req.token, projectId, {
+    source_branch,
+    target_branch,
+    title,
+    description,
+    assignee_id,
+    reviewer_ids,
+    remove_source_branch,
+  });
+  return { success: true, mr: created };
+});

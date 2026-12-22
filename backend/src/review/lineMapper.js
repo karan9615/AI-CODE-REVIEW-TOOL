@@ -70,6 +70,23 @@ export function resolveAnchor(rows, { lineId, code }) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+/** The commented row with a few rows of the same hunk around it, for display. */
+export function snippetAround(rows, row, context = 3) {
+  const at = rows.indexOf(row);
+  let start = at;
+  let end = at;
+  while (start > 0 && at - start < context && rows[start - 1].type !== "hunk") start--;
+  while (end < rows.length - 1 && end - at < context && rows[end + 1].type !== "hunk") end++;
+
+  return rows.slice(start, end + 1).map(({ type, oldLine, newLine, text }, i) => ({
+    type,
+    oldLine,
+    newLine,
+    text,
+    target: start + i === at,
+  }));
+}
+
 /**
  * Build GitLab's text position. Added lines take new_line, removed lines take
  * old_line, and unchanged lines need both.

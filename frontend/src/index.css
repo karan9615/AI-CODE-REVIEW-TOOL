@@ -4,150 +4,89 @@
 
 @layer base {
   :root {
-    /* Premium Light Theme - Clean, crisp, high contrast with subtle violet tint */
-    --background: 250 250 255;
-    /* Very subtle cool white */
-    --background-secondary: 255 255 255;
-    /* Pure white */
-    --background-tertiary: 243 244 246;
-    /* gray-100 */
+    color-scheme: light;
+    --page: 246 247 249;
+    --panel: 255 255 255;
+    --sunken: 237 240 245;
+    --line: 214 220 229;
+    --control: 131 142 159;
+    --ink: 27 34 48;
+    --muted: 84 94 111;
 
-    --primary: 124 58 237;
-    /* Violet-600 */
-    --primary-hover: 109 40 217;
-    /* Violet-700 */
-    --primary-light: 139 92 246;
-    /* Violet-500 */
+    /* Blue pencil: the editor's mark. Used only for actions and selection. */
+    --accent: 43 80 216;
+    --accent-hover: 33 64 180;
+    --accent-text: 43 80 216;
 
-    --surface: 17 24 39;
-    /* gray-900 */
-    --surface-muted: 107 114 128;
-    /* gray-500 */
-
-    --accent-cyan: 8 145 178;
-    --accent-pink: 219 39 119;
-
-    --border-color: 226 232 240;
-    /* slate-200 */
-    --shadow-color: 17 24 39;
+    --danger: 178 32 56;
+    --warn: 138 78 0;
+    --ok: 21 107 70;
+    --added: 225 244 232;
+    --deleted: 252 231 233;
   }
 
   .dark {
-    /* Premium Dark Theme - Deep space, neon accents */
-    --background: 15 14 23;
-    --background-secondary: 26 25 38;
-    --background-tertiary: 36 36 54;
+    color-scheme: dark;
+    --page: 20 25 34;
+    --panel: 27 34 45;
+    --sunken: 36 44 57;
+    --line: 52 63 79;
+    --control: 112 126 147;
+    --ink: 230 234 241;
+    --muted: 163 174 190;
 
-    --primary: 124 58 237;
-    --primary-hover: 109 40 217;
-    --primary-light: 167 139 250;
+    --accent: 58 94 226;
+    --accent-hover: 78 112 236;
+    --accent-text: 151 175 255;
 
-    --surface: 255 255 255;
-    --surface-muted: 161 161 170;
-
-    --accent-cyan: 34 211 238;
-    --accent-pink: 244 114 182;
-
-    --border-color: 255 255 255;
-    --shadow-color: 0 0 0;
+    --danger: 255 143 154;
+    --warn: 242 184 96;
+    --ok: 112 208 158;
+    --added: 28 58 47;
+    --deleted: 72 37 46;
   }
 
   body {
-    @apply antialiased text-surface bg-background selection:bg-primary/30 selection:text-surface font-sans overflow-x-hidden transition-colors duration-300 relative;
+    @apply bg-page text-ink font-sans antialiased;
   }
 
-  /* Subtle ambient background mesh for Light Mode */
-  body::before {
-    content: "";
-    position: fixed;
-    top: -50%;
-    right: -50%;
-    width: 200%;
-    height: 200%;
-    background:
-      radial-gradient(
-        circle at 80% 20%,
-        rgba(124, 58, 237, 0.03) 0%,
-        transparent 40%
-      ),
-      radial-gradient(
-        circle at 20% 80%,
-        rgba(8, 145, 178, 0.03) 0%,
-        transparent 40%
-      );
-    pointer-events: none;
-    z-index: -1;
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent-text));
+    outline-offset: 2px;
   }
 
-  /* Dark mode override for background mesh */
-  .dark body::before {
-    background:
-      radial-gradient(
-        circle at 80% 20%,
-        rgba(124, 58, 237, 0.08) 0%,
-        transparent 50%
-      ),
-      radial-gradient(
-        circle at 0% 50%,
-        rgba(8, 145, 178, 0.05) 0%,
-        transparent 50%
-      );
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    /* A spinner that cannot spin still has to read as "busy" */
+    .spinner {
+      animation: pulse 2s infinite !important;
+    }
   }
 }
 
-/* Premium Component Classes */
-/* Premium Component Classes */
-.glass-panel {
-  @apply bg-background-secondary backdrop-blur-xl border border-border-color/60 dark:border-white/5 shadow-xl transition-all duration-300;
-  /* Light mode: Solid white */
-  background-color: rgb(var(--background-secondary));
-}
+@layer components {
+  .field {
+    @apply block w-full rounded-md border border-control bg-panel px-3 py-2 text-ink placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60;
+  }
 
-:root:not(.dark) .glass-panel {
-  /* Premium Light Shadow: Soft diffuse + tiny sharp rim + accent tint */
-  box-shadow:
-    0 4px 6px -1px rgba(0, 0, 0, 0.02),
-    0 10px 40px -10px rgba(124, 58, 237, 0.05),
-    /* Violet tint */ 0 0 0 1px rgba(226, 232, 240, 0.6);
-  /* Crisp border */
-  border: none;
-  /* Handled by box-shadow ring for crispness */
-}
+  select.field {
+    @apply appearance-none pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23838E9F' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 1.1rem;
+  }
 
-.glass-button {
-  @apply bg-background-tertiary/50 hover:bg-background-tertiary border border-border-color/20 backdrop-blur-md transition-all active:scale-95 text-surface-muted hover:text-surface shadow-sm hover:shadow-md;
-}
+  .label {
+    @apply mb-1.5 block text-sm font-semibold;
+  }
 
-:root:not(.dark) .glass-button {
-  background-color: white;
-  border-color: rgb(var(--border-color));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-:root:not(.dark) .glass-button:hover {
-  border-color: rgba(var(--primary), 0.3);
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.1);
-  color: rgb(var(--primary));
-}
-
-.gradient-text {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-primary via-accent-cyan to-primary dark:from-white dark:via-primary-light dark:to-white bg-[length:200%_auto] animate-shimmer font-bold;
-}
-
-.input-field {
-  @apply w-full px-4 py-3 bg-background-secondary border border-border-color rounded-xl focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all outline-none text-surface placeholder:text-surface-muted/50 shadow-sm dark:bg-background-tertiary/50 dark:border-white/10;
-}
-
-/* Custom styling for select elements */
-select.input-field {
-  @apply appearance-none cursor-pointer pr-10;
-  /* Using %236B7280 (hex #6B7280) to match surface-muted color */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236B7280' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 1rem center;
-  background-size: 1.25rem;
-}
-
-:root:not(.dark) .input-field:focus {
-  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.1);
+  .hint {
+    @apply mt-1.5 text-sm text-muted;
+  }
 }

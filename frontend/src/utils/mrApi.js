@@ -1,0 +1,28 @@
+import { api } from "./api";
+
+export const contextKey = (projectId) => `ai_context_${projectId}`;
+
+export const readProjectContext = (projectId) => {
+  try {
+    return localStorage.getItem(contextKey(projectId)) || "";
+  } catch {
+    return "";
+  }
+};
+
+// AI proposals. These never write to GitLab.
+export const reviewMR = (projectId, mrIid, model, signal) =>
+  api("/review-mr", { projectId, mrIid, model, projectContext: readProjectContext(projectId) }, "POST", { signal });
+
+/** `source` is { mrIid } or { source_branch, target_branch }. */
+export const generateContent = (projectId, source, model, signal) =>
+  api("/generate-content", { projectId, model, projectContext: readProjectContext(projectId), ...source }, "POST", { signal });
+
+// Writes. These send exactly what the user approved.
+export const postComments = (projectId, mrIid, comments) =>
+  api("/post-comments", { projectId, mrIid, comments });
+
+export const updateContent = (projectId, mrIid, { title, description }) =>
+  api("/update-content", { projectId, mrIid, title, description });
+
+export const createMR = (projectId, mr) => api("/mr", { projectId, mr });
