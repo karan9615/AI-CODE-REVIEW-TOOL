@@ -93,7 +93,8 @@ app.use(
 );
 
 // Body Parser with limits
-app.use(express.json({ limit: "10kb" }));
+// Large enough for project context and a full set of edited review comments
+app.use(express.json({ limit: "500kb" }));
 
 // Cookie Session (HTTP-Only)
 // For cross-domain cookies (Netlify -> Render), we need secure + sameSite=none

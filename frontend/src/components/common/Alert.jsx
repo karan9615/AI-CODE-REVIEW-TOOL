@@ -1,41 +1,20 @@
 import React from "react";
-import { AlertCircle, CheckCircle2, AlertTriangle, Info } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
 
-const alertConfig = {
-  success: {
-    border: "border-l-accent-cyan",
-    bg: "bg-accent-cyan/10",
-    text: "text-accent-cyan",
-    Icon: CheckCircle2,
-  },
-  error: {
-    border: "border-l-accent-pink",
-    bg: "bg-accent-pink/10",
-    text: "text-accent-pink",
-    Icon: AlertCircle,
-  },
-  warning: {
-    border: "border-l-yellow-500",
-    bg: "bg-yellow-500/10",
-    text: "text-yellow-500",
-    Icon: AlertTriangle,
-  },
-  info: {
-    border: "border-l-blue-400",
-    bg: "bg-blue-400/10",
-    text: "text-blue-400",
-    Icon: Info,
-  },
+const TYPES = {
+  success: { color: "text-ok border-ok/40", Icon: CheckCircle2 },
+  error: { color: "text-danger border-danger/40", Icon: AlertCircle },
+  warning: { color: "text-warn border-warn/40", Icon: AlertTriangle },
+  info: { color: "text-accent-text border-accent-text/40", Icon: Info },
 };
 
-export function Alert({ type = "error", children }) {
-  const config = alertConfig[type] || alertConfig.error;
-  const { border, bg, text, Icon } = config;
-
+export function Alert({ type = "error", children, action }) {
+  const { color, Icon } = TYPES[type];
   return (
-    <div className={`glass-panel border-l-4 p-4 rounded-xl text-sm font-medium flex items-start gap-3 ${border} ${bg} ${text}`}>
-      <Icon size={20} className="shrink-0 mt-0.5" />
-      <div className="flex-1">{children}</div>
+    <div role={type === "error" ? "alert" : "status"} className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border bg-panel px-4 py-3 ${color}`}>
+      <Icon size={20} aria-hidden="true" className="shrink-0" />
+      <div className="min-w-0 flex-1 text-ink">{children}</div>
+      {action}
     </div>
   );
 }

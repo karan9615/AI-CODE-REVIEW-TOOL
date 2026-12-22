@@ -1,101 +1,49 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../utils/api";
-import { useToast } from "../context/ToastContext";
 
+/** `onAuthError` must be stable (useCallback), or projects reload on every render. */
 export const useProjects = (isAuthenticated, onAuthError) => {
-  const toast = useToast();
-
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [nextPage, setNextPage] = useState(null);
+  const search = useRef("");
+  const latest = useRef(0);
 
-  // Pagination & Search
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [search, setSearch] = useState("");
-
-  const loadProjects = useCallback(
-    async (pageNum = 1, searchQuery = "", reset = false) => {
-      // Prevent loading if not authenticated or already loading (debouncing done in UI)
-      if (!isAuthenticated) return;
-
+  const load = useCallback(
+    async (page) => {
+      const request = ++latest.current;
       setLoading(true);
       setError(null);
       try {
-        const data = await api(
-          "/projects",
-          { page: pageNum, per_page: 20, search: searchQuery },
-          "GET",
-        );
-
-        const newProjects = data.data || [];
-        const pagination = data.pagination || {};
-
-        setProjects((prev) =>
-          reset ? newProjects : [...prev, ...newProjects],
-        );
-        setHasMore(!!pagination.nextPage);
-        setPage(pageNum);
-        setSearch(searchQuery);
-
-        if (newProjects.length === 0 && pageNum === 1 && !searchQuery) {
-          toast.warning(
-            "No projects found. Make sure you have access to GitLab projects.",
-          );
-        }
-      } catch (e) {
-        console.error("Failed to load projects:", e);
-        const errorMsg = e.message || "Failed to load projects";
-        setError(errorMsg);
-        toast.error(errorMsg);
-
-        if (e.message?.includes("Unauthorized")) {
-          if (onAuthError) onAuthError();
-        }
+        const { data, pagination } = await api("/projects", { page, per_page: 20, search: search.current }, "GET");
+        if (request !== latest.current) return; // A newer search is running
+        setProjects((previous) => (page > 1 ? [...previous, ...data] : data));
+        setNextPage(Number(pagination.nextPage) || null);
+      } catch (err) {
+        if (request !== latest.current) return;
+        if (err.message.includes("Unauthorized")) onAuthError();
+        else setError(err.message);
       } finally {
-        setLoading(false);
+        if (request === latest.current) setLoading(false);
       }
     },
-    [isAuthenticated, toast, onAuthError],
+    [onAuthError],
   );
 
-  // Initial load effect
   useEffect(() => {
-    if (isAuthenticated && projects.length === 0) {
-      loadProjects(1, "", true).catch(() => {});
-    }
-  }, [isAuthenticated, loadProjects, projects.length]);
+    if (isAuthenticated) load(1);
+  }, [isAuthenticated, load]);
 
   const handleSearch = useCallback(
     (query) => {
-      loadProjects(1, query, true);
+      search.current = query;
+      load(1);
     },
-    [loadProjects],
+    [load],
   );
 
-  const handleLoadMore = useCallback(() => {
-    if (!loading && hasMore) {
-      loadProjects(page + 1, search, false);
-    }
-  }, [loading, hasMore, page, search, loadProjects]);
+  const handleLoadMore = useCallback(() => nextPage && load(nextPage), [nextPage, load]);
 
-  // Reset state when auth changes (logout)
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setProjects([]);
-      setPage(1);
-      setSearch("");
-      setHasMore(true);
-    }
-  }, [isAuthenticated]);
-
-  return {
-    projects,
-    loading,
-    error,
-    hasMore,
-    loadProjects,
-    handleSearch,
-    handleLoadMore,
-  };
+  return { projects, loading, error, hasMore: Boolean(nextPage), handleSearch, handleLoadMore };
 };

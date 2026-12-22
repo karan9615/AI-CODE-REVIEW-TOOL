@@ -8,7 +8,7 @@ export function ThemeProvider({ children }) {
     if (typeof window !== "undefined" && localStorage.getItem("theme")) {
       return localStorage.getItem("theme");
     }
-    return "dark"; // Default premium dark
+    return "dark";
   });
 
   // Set theme color immediately on mount (before first render)
@@ -18,7 +18,7 @@ export function ThemeProvider({ children }) {
       if (metaThemeColor) {
         metaThemeColor.setAttribute(
           "content",
-          currentTheme === "dark" ? "#0F0E17" : "#FAFAFF"
+          currentTheme === "dark" ? "#141922" : "#F6F7F9"
         );
       }
     };

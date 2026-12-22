@@ -1,54 +1,37 @@
-import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
-export function Modal({
-  isOpen,
-  onClose,
-  title,
-  children,
-  maxWidth = "max-w-lg",
-}) {
+/** Native dialog: focus trap, Escape and focus return come with it. */
+export function Modal({ isOpen, onClose, title, children }) {
+  const ref = useRef(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (isOpen && !ref.current.open) ref.current.showModal();
+    if (!isOpen && ref.current.open) ref.current.close();
+  }, [isOpen]);
+
   return (
-    <AnimatePresence>
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current.close()}
+      className="w-[calc(100%-2rem)] max-w-xl rounded-lg border border-line bg-panel p-0 text-ink shadow-xl backdrop:bg-black/50"
+    >
       {isOpen && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-50 backdrop-blur-sm"
-            onClick={onClose}
-          />
-
-          {/* Modal Content */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: "-50%", x: "-50%" }}
-            animate={{ opacity: 1, scale: 1, y: "-50%", x: "-50%" }}
-            exit={{ opacity: 0, scale: 0.95, y: "-50%", x: "-50%" }}
-            className={`fixed top-1/2 left-1/2 w-[90%] ${maxWidth} glass-panel rounded-2xl shadow-2xl z-50 border border-border-color/10 outline-none`}
-            role="dialog"
-            aria-modal="true"
-          >
-            {/* Header */}
-            <div className="flex justify-between items-center px-6 py-5 border-b border-border-color/10 bg-background-tertiary/20">
-              <h3 className="text-xl font-bold text-surface">{title}</h3>
-              <button
-                className="p-2 hover:bg-background-tertiary rounded-lg transition-colors text-surface-muted hover:text-surface"
-                onClick={onClose}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 max-h-[80vh] overflow-visible w-full">
-              {children}
-            </div>
-          </motion.div>
-        </>
+        <div className="p-6">
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <h2 id={titleId} className="text-xl font-bold">
+              {title}
+            </h2>
+            <button type="button" aria-label="Close" onClick={() => ref.current.close()} className="-m-2 rounded-md p-2 text-muted hover:bg-sunken hover:text-ink">
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+          {children}
+        </div>
       )}
-    </AnimatePresence>
+    </dialog>
   );
 }

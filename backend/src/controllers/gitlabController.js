@@ -68,14 +68,14 @@ export const getProjectMembers = async (req, res) => {
 
 export const getMergeRequests = async (req, res) => {
   try {
-    const { projectId } = req.body;
+    const { projectId, page, search } = req.body;
     const token = req.token;
 
     if (!projectId) {
       return res.status(400).json({ error: "projectId is required" });
     }
 
-    const mrs = await gl.getMergeRequests(token, projectId);
+    const mrs = await gl.getMergeRequests(token, projectId, { page, search });
     res.json(mrs);
   } catch (error) {
     console.error("Failed to fetch merge requests:", error.message);

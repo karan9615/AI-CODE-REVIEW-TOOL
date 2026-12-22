@@ -563,7 +563,7 @@ Focus on quality over quantity - one well-explained critical issue > ten vague c
     seen.add(key);
 
     if (row) {
-      comments.push({ ...comment, code: row.text, row, diff: file.diff });
+      comments.push({ ...comment, code: row.text, row, rows: file.rows });
     } else {
       logger.warn(`📍 Line not confirmed for ${finding.filePath} (${finding.lineId}), adding to summary`);
       unplaced.push(comment);
