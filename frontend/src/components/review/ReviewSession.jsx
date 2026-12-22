@@ -11,14 +11,12 @@ import { FindingsReview } from "./FindingsReview";
 import { useModels } from "../../context/ModelsContext";
 import { useAiPermission } from "../../hooks/useAiPermission";
 import { usePageTitle } from "../../hooks/usePageTitle";
-import { earlierReview, hasNewCommits, mergeDraft, newDraft, openCount } from "../../utils/review";
-import { reviewMR } from "../../utils/mrApi";
+import { hasNewCommits, openCount } from "../../utils/review";
 import { paths } from "../../utils/paths";
-import { keys, read, useStored, write } from "../../utils/store";
-import { cancelTask, startTask, useTask } from "../../utils/tasks";
+import { keys, read, useStored } from "../../utils/store";
+import { reviewTask, startReview } from "../../utils/reviewTask";
+import { cancelTask, useTask } from "../../utils/tasks";
 import { plural, timeAgo } from "../../utils/text";
-
-export const reviewTask = (projectId, mrIid) => `review:${projectId}:${mrIid}`;
 
 /** "From the new commits: 2 findings. 3 are still open from before." */
 function describeUpdate({ update: { added, kept, gone }, review }) {
@@ -54,30 +52,12 @@ export function ReviewSession({ project, mr }) {
   // review up again. A link opened from elsewhere never starts a paid run.
   const setStart = (start) => navigate({ search: "" }, { replace: true, state: start ? { start } : null });
 
-  const finish = (review, next) => {
-    setDraft(next);
-    // Commits pushed since this screen loaded are part of the review already
-    const mrKey = keys.mr(project.id, mr.iid);
-    if (review.headSha) write(mrKey, { ...(read(mrKey) || mr), sha: review.headSha });
-  };
-
   const run = () => {
     setStart(true);
-    startTask(
-      taskKey,
-      (signal) => reviewMR(project.id, mr.iid, model, signal),
-      (review) => finish(review, newDraft(review, model)),
-    );
+    startReview(project.id, mr, model);
   };
 
-  const runNewCommits = () => {
-    const earlier = earlierReview(draft);
-    startTask(
-      taskKey,
-      (signal) => reviewMR(project.id, mr.iid, model, signal, earlier),
-      (review) => finish(review, mergeDraft(draft, review, model)),
-    );
-  };
+  const runNewCommits = () => startReview(project.id, mr, model, draft);
 
   const cancel = () => {
     cancelTask(taskKey);

@@ -44,4 +44,5 @@ export function cancelTask(key) {
 }
 
 /** { status: "idle" | "running" | "error", startedAt, error } */
-export const useTask = (key) => useSyncExternalStore(subscribe, () => tasks.get(key) || IDLE);
+export const getTask = (key) => tasks.get(key) || IDLE;
+export const useTask = (key) => useSyncExternalStore(subscribe, () => getTask(key));

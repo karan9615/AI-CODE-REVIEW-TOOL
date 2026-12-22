@@ -29,3 +29,30 @@ export const getMergeRequests = handle("Fetching merge requests", (req) => {
 export const getMergeRequest = handle("Fetching merge request", (req) =>
   gl.getMRDetails(req.gitlab, req.params.projectId, req.params.mrIid),
 );
+
+/** Open MRs waiting for this user's review, each with the project it is in. */
+export const getReviewRequests = handle("Fetching review requests", async (req) => {
+  // Sessions from before user IDs were stored, and scripts, do not have one
+  const userId = req.userId || (await gl.getCurrentUser(req.gitlab)).id;
+  const mrs = await gl.getReviewRequests(req.gitlab, userId);
+
+  return mrs.map((mr) => {
+    const path = mr.references.full.replace(/!\d+$/, "");
+    const project = { id: mr.project_id, name: path.split("/").pop(), path_with_namespace: path };
+    return {
+      id: mr.id,
+      iid: mr.iid,
+      title: mr.title,
+      sha: mr.sha,
+      draft: Boolean(mr.draft ?? mr.work_in_progress),
+      state: mr.state,
+      web_url: mr.web_url,
+      updated_at: mr.updated_at,
+      source_branch: mr.source_branch,
+      target_branch: mr.target_branch,
+      user_notes_count: mr.user_notes_count,
+      author: mr.author && { name: mr.author.name, avatar_url: mr.author.avatar_url },
+      project: { ...project, ai_blocked: isBlocked(project) },
+    };
+  });
+});

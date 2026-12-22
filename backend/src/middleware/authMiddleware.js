@@ -2,7 +2,7 @@ import envConfig from "../../config/envConfig.js";
 import { readSession } from "../utils/session.js";
 
 /**
- * Sets req.gitlab ({ token, url }) and req.aiConfig for signed-in users.
+ * Sets req.gitlab ({ token, url }) req.aiConfig and req.userId for signed-in users.
  * Scripts can send "Authorization: Bearer <token>" instead of a cookie, and
  * then use the first configured GitLab server.
  */
@@ -11,6 +11,7 @@ export const requireAuth = (req, res, next) => {
   if (session) {
     req.gitlab = { token: session.token, url: session.gitlabUrl };
     req.aiConfig = session.aiConfig;
+    req.userId = session.userId;
     return next();
   }
 

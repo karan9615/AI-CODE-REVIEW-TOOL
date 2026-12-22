@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Alert } from "../common/Alert";
 import { AppShell } from "../common/AppShell";
 import { PageTitle } from "../common/PageTitle";
+import { ReviewRequests } from "./ReviewRequests";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
@@ -29,6 +30,8 @@ export function ProjectList() {
 
   return (
     <AppShell nav={NAV} onLogout={onLogout}>
+      <ReviewRequests />
+
       <PageTitle title="Projects">
         <p>Choose a project to review its merge requests or open a new one.</p>
       </PageTitle>
