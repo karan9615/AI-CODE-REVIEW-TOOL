@@ -1,17 +1,38 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../utils/api";
+import { AUTH_EXPIRED, api } from "../utils/api";
 
+/** status: "checking" | "offline" | "signedOut" | "signedIn" */
 export const useAuth = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [checking, setChecking] = useState(true); // First session check
+  const [status, setStatus] = useState("checking");
   const [loading, setLoading] = useState(false); // Signing in
   const [error, setError] = useState(null);
 
+  const check = useCallback(async () => {
+    setStatus("checking");
+    setError(null);
+    try {
+      const { authenticated } = await api("/auth/check", {}, "GET");
+      setStatus(authenticated ? "signedIn" : "signedOut");
+    } catch (err) {
+      // Not the same as signed out: asking for the token again would not help
+      setError(err.message);
+      setStatus("offline");
+    }
+  }, []);
+
   useEffect(() => {
-    api("/auth/check", {}, "GET")
-      .then((data) => setIsAuthenticated(Boolean(data.authenticated)))
-      .catch((err) => setError(err.message))
-      .finally(() => setChecking(false));
+    check();
+  }, [check]);
+
+  // Any request can find out that the token has expired. The URL stays, so
+  // signing in again returns to the same screen.
+  useEffect(() => {
+    const onExpired = ({ detail }) => {
+      setError(detail);
+      setStatus("signedOut");
+    };
+    window.addEventListener(AUTH_EXPIRED, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED, onExpired);
   }, []);
 
   const login = useCallback(async (token, apiKey, provider) => {
@@ -19,7 +40,7 @@ export const useAuth = () => {
     setError(null);
     try {
       await api("/auth/login", { token, apiKey, provider });
-      setIsAuthenticated(true);
+      setStatus("signedIn");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -33,8 +54,7 @@ export const useAuth = () => {
     } catch (err) {
       console.error(err);
     }
-    setIsAuthenticated(false);
   }, []);
 
-  return { isAuthenticated, checking, loading, error, login, logout };
+  return { status, loading, error, check, login, logout };
 };

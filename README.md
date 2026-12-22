@@ -151,10 +151,20 @@ Frontend runs on http://localhost:5173
    - Findings marked "Line not confirmed" quote code that is not in the diff, so check those closely
    - Click "Post comments". Only the ones you ticked are sent
 
+### Links and reloads
+
+Every screen has its own URL, so reload, Back and shared links work. Unposted findings, open edits and a half-filled
+new merge request are kept in the browser tab until you sign out or close it. Opening a link never starts an AI
+review by itself.
+
+The host must serve `index.html` for every path. Netlify does this through `frontend/public/_redirects`.
+
 ### API
 
 | Endpoint | Writes to GitLab | Purpose |
 | --- | --- | --- |
+| `GET /api/projects/:projectId` | No | One project |
+| `GET /api/projects/:projectId/merge-requests/:mrIid` | No | One merge request |
 | `POST /api/review-mr` | No | AI findings for an open merge request |
 | `POST /api/generate-content` | No | Proposed title and description |
 | `POST /api/post-comments` | Yes | Post the chosen comments |

@@ -1,6 +1,6 @@
 import { mrService } from "../services/mrService.js";
 import { isValidModel, getValidModelKeys } from "../config/aiConfig.js";
-import { errorMessage } from "../gitlab/gitlabService.js";
+import { handle } from "../utils/handle.js";
 
 /**
  * MR Controller - HTTP Request Handler Layer
@@ -10,17 +10,6 @@ import { errorMessage } from "../gitlab/gitlabService.js";
 
 /** The user's own AI key from the secure session cookie, or an API header. */
 const aiKey = (req) => req.session?.aiConfig?.apiKey || req.headers["x-ai-api-key"];
-
-/** Run a handler and turn failures into a JSON error the app can show. */
-const handle = (action, fn) => async (req, res) => {
-  try {
-    res.json(await fn(req));
-  } catch (e) {
-    const status = e.statusCode || (e.response?.status >= 400 && e.response.status < 500 ? e.response.status : 500);
-    console.error(`${action} failed:`, e.response?.data || e.message);
-    res.status(status).json({ error: errorMessage(e) });
-  }
-};
 
 /** Reject unknown models before any work starts. */
 export const requireModel = (req, res, next) => {

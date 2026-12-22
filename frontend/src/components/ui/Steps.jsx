@@ -1,6 +1,8 @@
 import React from "react";
 import { Check } from "lucide-react";
 
+export const CREATE_STEPS = ["Branches", "Title and description", "Code review"];
+
 /** Where the user is in a fixed sequence. */
 export function Steps({ steps, current }) {
   return (

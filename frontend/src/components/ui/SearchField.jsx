@@ -1,14 +1,13 @@
 import React from "react";
 import { Search } from "lucide-react";
+import { Spinner } from "./Spinner";
 
-export function SearchField({ label, className = "", onChange, ...props }) {
+export function SearchField({ label, className = "", busy = false, onChange, ...props }) {
   return (
     <div className={`relative ${className}`}>
-      <Search
-        size={16}
-        aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-      />
+      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted">
+        {busy ? <Spinner /> : <Search size={16} aria-hidden="true" />}
+      </span>
       <input
         type="search"
         aria-label={label}

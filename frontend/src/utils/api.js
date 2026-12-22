@@ -1,5 +1,8 @@
 import axios from "axios";
 
+/** Window event sent when GitLab no longer accepts the user's token. */
+export const AUTH_EXPIRED = "auth:expired";
+
 /**
  * Creates an Axios instance with base configuration
  */
@@ -102,6 +105,10 @@ export const api = async (path, body = {}, method = "POST", { signal } = {}) => 
       errorMessage = error.message;
     }
 
-    throw new Error(errorMessage);
+    const status = error.response?.status;
+    if (status === 401 && !path.startsWith("/auth/")) {
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED, { detail: errorMessage }));
+    }
+    throw Object.assign(new Error(errorMessage), { status });
   }
 };
