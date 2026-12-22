@@ -1,5 +1,4 @@
 import { client } from "./gitlabClient.js";
-import { parseDiffLines } from "../utils/diffUtils.js";
 
 export const getProjects = async (token, options = {}) => {
   const { page = 1, perPage = 20, search = "" } = options;
@@ -145,117 +144,10 @@ export const getMyAssignedMRs = async (token) => {
  * @param {string} token - GitLab API token
  * @param {string|number} projectId - GitLab project ID
  * @param {string|number} mrIid - Merge Request IID
- * @param {object} comment - Comment object
- * @param {Array} mrDiffs - Array of MR diff objects
+ * @param {object} payload - { body, position }, see toPosition() in lineMapper.js
  * @returns {Promise<object>} - GitLab API response
  */
-export const createInlineComment = async (
-  token,
-  projectId,
-  mrIid,
-  comment,
-  mrDiffs = [],
-) => {
-  const {
-    filePath,
-    oldPath,
-    line,
-    oldLine,
-    comment: body,
-    base_sha,
-    start_sha,
-    head_sha,
-  } = comment;
-
-  // Validate required fields
-  if (!filePath || !body || !base_sha || !head_sha) {
-    throw new Error(
-      "Missing required fields: filePath, body, base_sha, head_sha",
-    );
-  }
-
-  // Find the diff for this file
-  const targetDiff = mrDiffs.find(
-    (d) => d.new_path === filePath || d.old_path === (oldPath || filePath),
-  );
-
-  if (!targetDiff) {
-    throw new Error(`File ${filePath} not found in MR diffs`);
-  }
-
-  if (targetDiff.binary) {
-    throw new Error(`Cannot comment on binary file: ${filePath}`);
-  }
-
-  // Parse the diff to understand line mappings
-  const diffData = parseDiffLines(targetDiff);
-
-  // Determine the correct line number and type
-  let finalLine = null;
-  let finalOldLine = null;
-  let useOldLine = false;
-
-  if (line && !oldLine) {
-    // Check if this line was added or is context
-    if (diffData.addedLines.has(line) || diffData.contextLines.has(line)) {
-      finalLine = line;
-    } else if (diffData.deletedLines.has(line)) {
-      // Line was actually deleted, use old_line
-      finalOldLine = line;
-      useOldLine = true;
-      console.log(
-        `Auto-corrected: ${filePath} line ${line} is a deletion, using old_line`,
-      );
-    } else {
-      throw new Error(
-        `Line ${line} in ${filePath} is not a valid line (not added, deleted, or context)`,
-      );
-    }
-  } else if (oldLine && !line) {
-    // Deleted line or context old line
-    if (diffData.deletedLines.has(oldLine) || diffData.contextLines.has(oldLine)) {
-      finalOldLine = oldLine;
-      useOldLine = true;
-    } else {
-      throw new Error(
-        `Old line ${oldLine} in ${filePath} is not a deleted or context line`,
-      );
-    }
-  } else if (line && oldLine) {
-    // Both provided - prefer the one that matches diff
-    if (diffData.addedLines.has(line) || diffData.contextLines.has(line)) {
-      finalLine = line;
-    } else if (diffData.deletedLines.has(oldLine)) {
-      finalOldLine = oldLine;
-      useOldLine = true;
-    } else {
-      throw new Error(
-        `Neither line ${line} nor oldLine ${oldLine} found in ${filePath} changes`,
-      );
-    }
-  } else {
-    throw new Error("Either 'line' or 'oldLine' must be provided");
-  }
-
-  // Build position object for GitLab API
-  const position = {
-    position_type: "text",
-    base_sha,
-    head_sha,
-    old_path: oldPath || filePath,
-    new_path: filePath,
-  };
-
-  if (start_sha) {
-    position.start_sha = start_sha;
-  }
-
-  if (useOldLine) {
-    position.old_line = finalOldLine;
-  } else {
-    position.new_line = finalLine;
-  }
-
+export const createInlineComment = async (token, projectId, mrIid, { body, position }) => {
   try {
     const response = await client(token).post(
       `/projects/${projectId}/merge_requests/${mrIid}/discussions`,
@@ -263,20 +155,10 @@ export const createInlineComment = async (
     );
     return response.data;
   } catch (error) {
-    const errorDetails = error.response?.data || error.message;
-    console.error(
-      `Failed to create inline comment on ${filePath}:${
-        finalLine || finalOldLine
-      }`,
-      errorDetails,
-      "Position:",
-      position,
-    );
-
     throw new Error(
-      `Failed to create inline comment: ${
-        error.response?.data?.message || error.message
-      }`,
+      `Failed to create inline comment: ${JSON.stringify(
+        error.response?.data?.message || error.message,
+      )}`,
     );
   }
 };
@@ -298,12 +180,21 @@ export const getMRDetails = async (token, projectId, mrIid) =>
   (await client(token).get(`/projects/${projectId}/merge_requests/${mrIid}`))
     .data;
 
-export const getMRDiscussions = async (token, projectId, mrIid) =>
-  (
-    await client(token).get(
+export const getMRDiscussions = async (token, projectId, mrIid) => {
+  const discussions = [];
+  let page = 1;
+
+  while (page) {
+    const response = await client(token).get(
       `/projects/${projectId}/merge_requests/${mrIid}/discussions`,
-    )
-  ).data;
+      { params: { per_page: 100, page } },
+    );
+    discussions.push(...response.data);
+    page = Number(response.headers["x-next-page"]) || null;
+  }
+
+  return discussions;
+};
 
 export const getDiffRefsWithRetry = async (
   token,

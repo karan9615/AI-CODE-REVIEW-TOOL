@@ -3,6 +3,7 @@ import { googleProvider } from "./providers/GoogleProvider.js";
 import { huggingFaceProvider } from "./providers/HuggingFaceProvider.js";
 import { mistralProvider } from "./providers/MistralProvider.js";
 import { getModelConfig } from "../config/aiConfig.js";
+import logger from "../utils/logger.js";
 
 /**
  * Provider Registry

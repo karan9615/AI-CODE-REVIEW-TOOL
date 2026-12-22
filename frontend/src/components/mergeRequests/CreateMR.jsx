@@ -12,6 +12,7 @@ import { useModels } from "../../context/ModelsContext";
 import { useToast } from "../../context/ToastContext";
 
 import { useMergeRequest } from "../../hooks/useMergeRequest";
+import { describeReview } from "../../utils/reviewResult";
 
 export function CreateMR({ project }) {
   const [src, setSrc] = useState("");
@@ -33,6 +34,7 @@ export function CreateMR({ project }) {
   } = useMergeRequest(project.id);
 
   const { models: modelOptions } = useModels();
+  const reviewResult = describeReview(success?.comments);
 
   const fetchBranches = async (query, page) => {
     try {
@@ -169,26 +171,7 @@ export function CreateMR({ project }) {
                         🔗 Linked Jira Ticket: {success.jiraTicket.key}
                       </div>
                     )}
-                    {success.comments?.skipped ? (
-                      <Alert type="warning">
-                        {success.comments.reason || "AI comments were skipped — diff refs not ready yet. View the MR in GitLab to retry manually."}
-                      </Alert>
-                    ) : (
-                      <span>
-                        <strong className="text-primary">
-                          {success.comments?.posted || 0}
-                        </strong>{" "}
-                        AI review comment{(success.comments?.posted || 0) !== 1 ? "s" : ""} posted
-                        {success.comments?.failed > 0 && (
-                          <span className="text-yellow-500 ml-1 text-sm">
-                            ({success.comments.failed} failed)
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    <span className="text-sm opacity-70">
-                      Standard review complete
-                    </span>
+                    <Alert type={reviewResult.type}>{reviewResult.text}</Alert>
                   </div>
                   <Button
                     href={success.url}

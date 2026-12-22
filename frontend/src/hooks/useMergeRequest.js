@@ -154,6 +154,7 @@ export const useMergeRequest = (projectId) => {
     } catch (err) {
       setError(err.message || "Failed to update MR content");
       setProgress([]); // Clear stuck progress on failure
+      throw err; // Let the caller show an error instead of a success toast
     } finally {
       setLoading(false);
     }

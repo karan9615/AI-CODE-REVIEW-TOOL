@@ -43,10 +43,6 @@ export function ModelsProvider({ children }) {
       // Fallback to default models if API fails
       setModels([
         {
-          label: "Gemini Pro (gemini-2.5-flash) - Balanced",
-          value: "gemini-pro",
-        },
-        {
           label: "Gemini 2.5 Pro (gemini-2.5-pro) - Adv Free Tier",
           value: "gemini-2.5-pro",
         },
@@ -60,16 +56,16 @@ export function ModelsProvider({ children }) {
           value: "gemini-2.5-flash-lite",
         },
         {
-          label: "Gemini 1.5 Pro (gemini-1.5-pro) - Powerful",
-          value: "gemini-1.5-pro",
+          label: "Gemini 3.8 Flash (gemini-3.8-flash) - Balanced",
+          value: "gemini-3.8-flash",
         },
         {
-          label: "Gemini 2.0 Flash (gemini-2.0-flash) - Next Gen Fast",
-          value: "gemini-2.0-flash",
+          label: "Gemini 3.5 Flash Lite (gemini-3.5-flash-lite) - Fast",
+          value: "gemini-3.5-flash-lite",
         },
         {
-          label: "Gemini 3.1 Flash Lite (gemini-3.1-flash-lite-preview) - Recommended Free Tier",
-          value: "gemini-3.1-flash-lite-preview",
+          label: "Gemini 3.1 Flash Lite (gemini-3.1-flash-lite) - Lightweight - Recommended",
+          value: "gemini-3.1-flash-lite",
         },
       ]);
       console.warn("Using fallback models");

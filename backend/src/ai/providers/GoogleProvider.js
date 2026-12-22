@@ -75,7 +75,7 @@ export class GoogleProvider {
     }
 
     const {
-      model = "gemini-1.5-flash",
+      model = "gemini-3.1-flash-lite",
       temperature = 0.2,
       responseMimeType,
       responseSchema,

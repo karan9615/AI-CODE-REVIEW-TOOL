@@ -4,6 +4,8 @@ import {
   generateInlineReviews,
   formatDescriptionToMarkdown,
 } from "../review/reviewService.js";
+import { toPosition } from "../review/lineMapper.js";
+import { commentKey, withMarker, findMarkers } from "../review/commentMarker.js";
 import jiraDiscovery from "./jiraDiscovery.js";
 import { repoDiscovery } from "./repoDiscovery.js";
 import logger from "../utils/logger.js";
@@ -135,6 +137,7 @@ export const mrService = {
         iid: created.iid,
         web_url: created.web_url,
         comments: {
+          status: "skipped",
           total: 0,
           posted: 0,
           failed: 0,
@@ -181,19 +184,13 @@ export const mrService = {
       logger.warn(`Repo discovery failed: ${err.message}`);
     }
 
-    // Step 6: Generate AI review comments
-    const comments = await generateInlineReviews(model, mrDiffs, [], apiKey, projectContext, jiraContext, repoContext);
-    logger.info(`Generated ${comments.length} inline comments`);
-
-    // Step 7: Post inline comments (with error handling per comment)
-    const result = await this._postComments(
-      token,
-      projectId,
-      created.iid,
-      comments,
-      mrDiffs,
-      { base_sha, start_sha, head_sha },
-    );
+    // Step 6: Generate and post AI review comments
+    const review = await generateInlineReviews(model, mrDiffs, [], apiKey, projectContext, jiraContext, repoContext);
+    const result = await this._postReview(token, projectId, created.iid, review, {
+      base_sha,
+      start_sha,
+      head_sha,
+    });
 
     return {
       success: true,
@@ -308,11 +305,16 @@ export const mrService = {
 
     // Step 4: Fetch existing comments to prevent duplicates (Context for AI)
     let existingCommentsForAI = [];
+    let existingKeys = new Set();
     try {
       const existingDiscussions = await gl.getMRDiscussions(
         token,
         projectId,
         mrIid,
+      );
+
+      existingKeys = findMarkers(
+        existingDiscussions.flatMap((d) => d.notes.map((note) => note.body)),
       );
 
       existingDiscussions.forEach((discussion) => {
@@ -352,31 +354,9 @@ export const mrService = {
       logger.warn(`Jira discovery failed during existing MR review: ${err.message}`);
     }
 
-    // Step 4.8: Improve MR Title and Description
-    try {
-      logger.info(`📝 Improving MR title and description for MR #${mrIid}...`);
-      const { title, description } = await generateMRContent(
-        model,
-        mrDiffs,
-        apiKey,
-        projectContext,
-        jiraContext,
-        repoContext,
-      );
-
-      const formattedDesc = formatDescriptionToMarkdown(description);
-
-      await gl.updateMR(token, projectId, mrIid, {
-        title,
-        description: formattedDesc,
-      });
-      logger.info(`✅ MR title and description updated.`);
-    } catch (err) {
-      logger.warn(`Failed to update MR description: ${err.message}`);
-    }
-
     // Step 5: Generate AI reviews
-    let comments = await generateInlineReviews(
+    // The MR title and description are left alone here; "Enhance" updates them.
+    const review = await generateInlineReviews(
       model,
       mrDiffs,
       existingCommentsForAI,
@@ -385,74 +365,19 @@ export const mrService = {
       jiraContext,
       repoContext,
     );
-    logger.info(
-      `Generated ${comments.length} inline comments (AI aware of ${existingCommentsForAI.length} existing)`,
-    );
 
-    // If no issues found (after filtering), post a success message
-    if (comments.length === 0) {
-      await gl.comment(
-        token,
-        projectId,
-        mrIid,
-        "✅ **AI Review Complete**: No major issues found. The code looks good!",
-      );
-
-      return {
-        success: true,
-        iid: mrIid,
-        comments: {
-          total: 0,
-          posted: 1,
-          failed: 0,
-          message: "No issues found",
-        },
-      };
+    if (review.totalChunks > 0 && review.failedChunks === review.totalChunks) {
+      throw new Error(`AI review failed: ${review.lastError?.message || "unknown error"}`);
     }
 
-    // Step 5: Deduplicate comments against existing ones (Semantic Fingerprint)
-    // We use an "aggressive" filter to prevent the AI from re-posting similar feedback.
-    const filteredComments = comments.filter((comment) => {
-      const targetLine = comment.line || comment.oldLine;
-      
-      // 5.1 Create a "fingerprint" of the issue (lowercase, no special characters)
-      const newFingerprint = comment.issue?.toLowerCase().replace(/[^a-z0-9]/g, "") || "";
-
-      const isDuplicate = existingCommentsForAI.some((existing) => {
-        const sameFile = existing.filePath === comment.filePath;
-        
-        // 5.2 Check for line proximity (Allow 1-line margin of error/offset)
-        const sameLine = Math.abs(existing.line - targetLine) <= 1;
-        
-        // 5.3 Semantic Content Match: Does the existing comment look like the same issue?
-        // We check if the new issue text is contained within the existing preview or vice versa.
-        const existingFingerprint = existing.preview.toLowerCase().replace(/[^a-z0-9]/g, "");
-        const contentMatch = existingFingerprint.includes(newFingerprint) || newFingerprint.includes(existingFingerprint);
-
-        return sameFile && (sameLine || contentMatch);
-      });
-
-      if (isDuplicate) {
-        logger.info(
-          `🚫 Suppressing duplicate/similar comment on ${comment.filePath}:${targetLine}`,
-        );
-        return false;
-      }
-      return true;
-    });
-
-    logger.info(
-      `After aggressive deduplication, ${filteredComments.length}/${comments.length} comments will be posted.`,
-    );
-
     // Step 6: Post comments
-    const result = await this._postComments(
+    const result = await this._postReview(
       token,
       projectId,
       mrIid,
-      filteredComments,
-      mrDiffs,
+      review,
       { base_sha, start_sha, head_sha },
+      existingKeys,
     );
 
     return {
@@ -461,6 +386,99 @@ export const mrService = {
       jiraTicket: linkedTicket,
       comments: result,
     };
+  },
+
+  /**
+   * Post a review to the MR and describe honestly how it went (private helper)
+   *
+   * status is one of:
+   * - "clean":   everything was reviewed and nothing was found
+   * - "issues":  everything was reviewed and there are findings
+   * - "partial": the AI could not review some of the diff
+   * - "failed":  the AI could not review any of the diff
+   * - "skipped": there was no text diff to review
+   *
+   * @private
+   * @param {Object} review - Result of generateInlineReviews
+   * @param {Object} shas - Commit SHAs (base_sha, start_sha, head_sha)
+   * @param {Set<string>} existingKeys - Keys of AI comments already on the MR
+   * @returns {Promise<Object>} {status, total, posted, failed, duplicates, ...}
+   */
+  async _postReview(token, projectId, mrIid, review, shas, existingKeys = new Set()) {
+    const { failedChunks, totalChunks } = review;
+
+    // Only our own earlier comments count as duplicates, never a human's
+    const isNew = (comment) => !existingKeys.has(commentKey(comment));
+    const comments = review.comments.filter(isNew);
+    const unplaced = review.unplaced.filter(isNew);
+    const found = review.comments.length + review.unplaced.length;
+    const total = comments.length + unplaced.length;
+
+    let status = found > 0 ? "issues" : "clean";
+    if (totalChunks === 0) status = "skipped";
+    else if (failedChunks === totalChunks) status = "failed";
+    else if (failedChunks > 0) status = "partial";
+
+    logger.info(`Review ${status}: ${total} new of ${found} findings, ${failedChunks}/${totalChunks} parts failed`);
+
+    const inline = await this._postComments(token, projectId, mrIid, comments, shas);
+    const summaryPosted = await this._postUnplaced(token, projectId, mrIid, unplaced);
+
+    await this._postStatusNote(token, projectId, mrIid, status, review, existingKeys.size > 0);
+
+    return {
+      status,
+      total,
+      posted: inline.posted + (summaryPosted ? unplaced.length : 0),
+      failed: inline.failed + (summaryPosted ? 0 : unplaced.length),
+      duplicates: found - total,
+      failedChunks,
+      totalChunks,
+      ...(status === "skipped" && { skipped: true, reason: "No text changes to review" }),
+    };
+  },
+
+  /**
+   * Post findings whose line could not be confirmed as one general comment,
+   * instead of guessing a line for them.
+   * @private
+   */
+  async _postUnplaced(token, projectId, mrIid, unplaced) {
+    if (unplaced.length === 0) return true;
+
+    const body = [
+      "**AI Review: findings without a confirmed line**",
+      ...unplaced.map((c) => withMarker(`**File:** \`${c.filePath}\`\n\n${c.comment}`, commentKey(c))),
+    ].join("\n\n---\n\n");
+
+    try {
+      await gl.comment(token, projectId, mrIid, body);
+      return true;
+    } catch (err) {
+      logger.error(`Failed to post unplaced findings: ${err.message}`);
+      return false;
+    }
+  },
+
+  /**
+   * Tell reviewers on the MR when a review was clean, partial or failed.
+   * @private
+   */
+  async _postStatusNote(token, projectId, mrIid, status, { failedChunks, totalChunks }, reviewedBefore) {
+    const notes = {
+      clean: reviewedBefore
+        ? "✅ **AI Review Complete**: No new issues found. Earlier comments on this merge request still apply."
+        : "✅ **AI Review Complete**: No major issues found.",
+      partial: `⚠️ **AI Review Incomplete**: ${failedChunks} of ${totalChunks} parts of this diff could not be reviewed. Please run the review again.`,
+      failed: "⚠️ **AI Review Failed**: This merge request has not been reviewed. Please run the review again.",
+    };
+    if (!notes[status]) return;
+
+    try {
+      await gl.comment(token, projectId, mrIid, notes[status]);
+    } catch (err) {
+      logger.warn(`Failed to post review status: ${err.message}`);
+    }
   },
 
   /**
@@ -474,26 +492,24 @@ export const mrService = {
    * @param {string|number} projectId - Project ID
    * @param {string|number} mrIid - MR IID
    * @param {Array} comments - Array of comment objects from AI
-   * @param {Array} mrDiffs - MR diff objects
    * @param {Object} shas - Commit SHAs (base_sha, start_sha, head_sha)
    * @returns {Promise<Object>} Statistics: {total, posted, failed}
    */
-  async _postComments(token, projectId, mrIid, comments, mrDiffs, shas) {
+  async _postComments(token, projectId, mrIid, comments, shas) {
     let successCount = 0;
     let failCount = 0;
 
     // Post each comment individually (allows partial success)
     // Post comments in parallel to speed up the process
     const postPromises = comments.map(async (comment) => {
+      const key = commentKey(comment);
+
       try {
         // Try posting as inline comment (attached to specific line)
-        await gl.createInlineComment(
-          token,
-          projectId,
-          mrIid,
-          { ...comment, ...shas },
-          mrDiffs,
-        );
+        await gl.createInlineComment(token, projectId, mrIid, {
+          body: withMarker(comment.comment, key),
+          position: toPosition(comment.row, shas, comment.diff),
+        });
         return true; // Success
       } catch (commentError) {
         logger.warn(
@@ -506,7 +522,7 @@ export const mrService = {
             token,
             projectId,
             mrIid,
-            `**Review (${comment.filePath}):** ${comment.comment}`,
+            withMarker(`**Review (${comment.filePath}):** ${comment.comment}`, key),
           );
           return true; // Success (fallback)
         } catch (fallbackError) {
