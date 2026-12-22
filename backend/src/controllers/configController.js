@@ -1,8 +1,9 @@
 import { AIService } from "../ai/AIService.js";
 import { isValidModel } from "../config/aiConfig.js";
+import { readSession } from "../utils/session.js";
 
 export const getAIModels = async (req, res) => {
-  const models = await AIService.getAvailableModels(req.session?.aiConfig);
+  const models = await AIService.getAvailableModels(readSession(req)?.aiConfig);
   res.json(
     models
       // Never offer a model that the review endpoints would reject

@@ -1,6 +1,9 @@
 import axios from "axios";
-export const client = (token) =>
+
+/** `auth` is { token, url }: the user's token and the GitLab server it belongs to. */
+export const client = (auth) =>
   axios.create({
-    baseURL: "https://gitlab.com/api/v4",
-    headers: { Authorization: `Bearer ${token}` },
+    baseURL: `${auth.url}/api/v4`,
+    headers: { Authorization: `Bearer ${auth.token}` },
+    timeout: 60_000,
   });

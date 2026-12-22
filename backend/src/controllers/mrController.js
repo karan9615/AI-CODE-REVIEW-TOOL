@@ -8,8 +8,8 @@ import { handle } from "../utils/handle.js";
  * Thin wrappers that read the request, call the service and format the answer.
  */
 
-/** The user's own AI key from the secure session cookie, or an API header. */
-const aiKey = (req) => req.session?.aiConfig?.apiKey || req.headers["x-ai-api-key"];
+/** The user's own AI key from the encrypted session, or an API header. */
+const aiKey = (req) => req.aiConfig?.apiKey || req.headers["x-ai-api-key"];
 
 /** Reject unknown models before any work starts. */
 export const requireModel = (req, res, next) => {
@@ -26,7 +26,7 @@ export const requireModel = (req, res, next) => {
  */
 export const reviewMR = handle("MR review", (req) => {
   const { projectId, mrIid, model, projectContext } = req.body;
-  return mrService.reviewMR(req.token, projectId, mrIid, model, aiKey(req), projectContext);
+  return mrService.reviewMR(req.gitlab, projectId, mrIid, model, aiKey(req), projectContext);
 });
 
 /**
@@ -35,7 +35,7 @@ export const reviewMR = handle("MR review", (req) => {
  */
 export const postComments = handle("Posting comments", (req) => {
   const { projectId, mrIid, comments } = req.body;
-  return mrService.postComments(req.token, projectId, mrIid, comments);
+  return mrService.postComments(req.gitlab, projectId, mrIid, comments);
 });
 
 /**
@@ -47,7 +47,7 @@ export const postComments = handle("Posting comments", (req) => {
 export const generateContent = handle("Content generation", (req) => {
   const { projectId, mrIid, source_branch, target_branch, model, projectContext } = req.body;
   return mrService.generateContent(
-    req.token,
+    req.gitlab,
     projectId,
     { mrIid, source_branch, target_branch },
     model,
@@ -62,7 +62,7 @@ export const generateContent = handle("Content generation", (req) => {
  */
 export const updateMRContent = handle("MR update", async (req) => {
   const { projectId, mrIid, title, description } = req.body;
-  const mr = await mrService.updateMR(req.token, projectId, mrIid, { title, description });
+  const mr = await mrService.updateMR(req.gitlab, projectId, mrIid, { title, description });
   return { success: true, mr };
 });
 
@@ -73,7 +73,7 @@ export const updateMRContent = handle("MR update", async (req) => {
 export const createMR = handle("MR creation", async (req) => {
   const { projectId, mr } = req.body;
   const { source_branch, target_branch, title, description, assignee_id, reviewer_ids, remove_source_branch } = mr;
-  const created = await mrService.createMR(req.token, projectId, {
+  const created = await mrService.createMR(req.gitlab, projectId, {
     source_branch,
     target_branch,
     title,

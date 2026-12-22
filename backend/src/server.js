@@ -8,16 +8,11 @@ import app from "./app.js";
 function validateEnvironment() {
   const errors = [];
 
-  // Check for SESSION_SECRET (required for secure cookies)
-  if (!envConfig.sessionSecret) {
-    errors.push("SESSION_SECRET is required for session encryption");
-  }
-
   // Check for at least one AI API key
-  const hasApiKey = envConfig.openApiKey || envConfig.geminiApiKey;
+  const hasApiKey = envConfig.openApiKey || envConfig.geminiApiKey || process.env.MISTRAL_API_KEY;
   if (!hasApiKey) {
     errors.push(
-      "At least one AI API key is required (OPENAI_API_KEY or GEMINI_API_KEY)"
+      "At least one AI API key is required (OPENAI_API_KEY, GEMINI_API_KEY or MISTRAL_API_KEY)"
     );
   }
 

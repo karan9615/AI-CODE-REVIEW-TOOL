@@ -1,8 +1,8 @@
 import { client } from "./gitlabClient.js";
 
-export const getProjects = async (token, options = {}) => {
+export const getProjects = async (auth, options = {}) => {
   const { page = 1, perPage = 20, search = "" } = options;
-  const api = client(token);
+  const api = client(auth);
 
   const response = await api.get("/projects", {
     params: {
@@ -26,10 +26,10 @@ export const getProjects = async (token, options = {}) => {
   };
 };
 
-export const getProject = async (token, projectId) =>
-  (await client(token).get(`/projects/${projectId}`)).data;
+export const getProject = async (auth, projectId) =>
+  (await client(auth).get(`/projects/${projectId}`)).data;
 
-export const getBranches = async (token, projectId, options = {}) => {
+export const getBranches = async (auth, projectId, options = {}) => {
   const { page = 1, search = "" } = options;
   const params = {
     per_page: 20,
@@ -41,7 +41,7 @@ export const getBranches = async (token, projectId, options = {}) => {
     params.search = search;
   }
 
-  const response = await client(token).get(
+  const response = await client(auth).get(
     `/projects/${projectId}/repository/branches`,
     { params },
   );
@@ -56,13 +56,13 @@ export const getBranches = async (token, projectId, options = {}) => {
   };
 };
 
-export const getProjectMembers = async (token, projectId, search = "") => {
+export const getProjectMembers = async (auth, projectId, search = "") => {
   const params = {
     per_page: 20, // Limit to 20 for dropdowns
   };
   if (search) params.search = search;
 
-  const response = await client(token).get(`/projects/${projectId}/users`, {
+  const response = await client(auth).get(`/projects/${projectId}/users`, {
     params,
   });
   return response.data;
@@ -76,27 +76,27 @@ export const errorMessage = (error) => {
   return Object.values(message).flat().join(". ");
 };
 
-export const createMR = async (token, pid, payload) =>
-  (await client(token).post(`/projects/${pid}/merge_requests`, payload)).data;
+export const createMR = async (auth, pid, payload) =>
+  (await client(auth).post(`/projects/${pid}/merge_requests`, payload)).data;
 
-export const getDiffs = async (token, projectId, mrIid) =>
+export const getDiffs = async (auth, projectId, mrIid) =>
   (
-    await client(token).get(
+    await client(auth).get(
       `/projects/${projectId}/merge_requests/${mrIid}/changes`,
     )
   ).data.changes;
 
-export const comment = async (token, pid, iid, body) =>
-  client(token).post(`/projects/${pid}/merge_requests/${iid}/notes`, { body });
+export const comment = async (auth, pid, iid, body) =>
+  client(auth).post(`/projects/${pid}/merge_requests/${iid}/notes`, { body });
 
 /**
  * Get merge requests for a project
- * @param {string} token - GitLab API token
+ * @param {Object} auth - { auth, url }, see gitlabClient.js
  * @param {string|number} projectId - Project ID
  * @param {object} options - Query options
  * @returns {Promise<Object>} - {data: MR objects, pagination}
  */
-export const getMergeRequests = async (token, projectId, options = {}) => {
+export const getMergeRequests = async (auth, projectId, options = {}) => {
   const {
     state = "opened", // opened, closed, merged, all
     scope = "all", // created_by_me, assigned_to_me, all
@@ -109,7 +109,7 @@ export const getMergeRequests = async (token, projectId, options = {}) => {
   } = options;
 
   try {
-    const response = await client(token).get(
+    const response = await client(auth).get(
       `/projects/${projectId}/merge_requests`,
       {
         params: {
@@ -139,14 +139,14 @@ export const getMergeRequests = async (token, projectId, options = {}) => {
  * Open MRs matching a search. GitLab searches titles and descriptions only,
  * so "!42" looks up that MR by its number, and "42" does both.
  */
-export const findMergeRequests = async (token, projectId, { page = 1, search = "" } = {}) => {
+export const findMergeRequests = async (auth, projectId, { page = 1, search = "" } = {}) => {
   const [, exactOnly, number] = search.trim().match(/^(!?)(\d+)$/) || [];
-  if (!number) return getMergeRequests(token, projectId, { page, search: search.trim() });
-  if (exactOnly) return getMergeRequests(token, projectId, { iids: [number] });
+  if (!number) return getMergeRequests(auth, projectId, { page, search: search.trim() });
+  if (exactOnly) return getMergeRequests(auth, projectId, { iids: [number] });
 
   const [byText, byNumber] = await Promise.all([
-    getMergeRequests(token, projectId, { page, search: number }),
-    Number(page) > 1 ? { data: [] } : getMergeRequests(token, projectId, { iids: [number] }),
+    getMergeRequests(auth, projectId, { page, search: number }),
+    Number(page) > 1 ? { data: [] } : getMergeRequests(auth, projectId, { iids: [number] }),
   ]);
   const exact = byNumber.data;
   return {
@@ -157,12 +157,12 @@ export const findMergeRequests = async (token, projectId, { page = 1, search = "
 
 /**
  * Get MRs assigned to the authenticated user across all projects
- * @param {string} token - GitLab API token
+ * @param {Object} auth - { auth, url }, see gitlabClient.js
  * @returns {Promise<Array>} - Array of MR objects
  */
-export const getMyAssignedMRs = async (token) => {
+export const getMyAssignedMRs = async (auth) => {
   try {
-    const response = await client(token).get("/merge_requests", {
+    const response = await client(auth).get("/merge_requests", {
       params: {
         scope: "assigned_to_me",
         state: "opened",
@@ -181,15 +181,15 @@ export const getMyAssignedMRs = async (token) => {
 
 /**
  * Create an inline comment (discussion) on a GitLab Merge Request
- * @param {string} token - GitLab API token
+ * @param {Object} auth - { auth, url }, see gitlabClient.js
  * @param {string|number} projectId - GitLab project ID
  * @param {string|number} mrIid - Merge Request IID
  * @param {object} payload - { body, position }, see toPosition() in lineMapper.js
  * @returns {Promise<object>} - GitLab API response
  */
-export const createInlineComment = async (token, projectId, mrIid, { body, position }) => {
+export const createInlineComment = async (auth, projectId, mrIid, { body, position }) => {
   try {
-    const response = await client(token).post(
+    const response = await client(auth).post(
       `/projects/${projectId}/merge_requests/${mrIid}/discussions`,
       { body, position },
     );
@@ -199,11 +199,11 @@ export const createInlineComment = async (token, projectId, mrIid, { body, posit
   }
 };
 
-export const updateMR = async (token, projectId, iid, payload) =>
-  client(token).put(`/projects/${projectId}/merge_requests/${iid}`, payload);
+export const updateMR = async (auth, projectId, iid, payload) =>
+  client(auth).put(`/projects/${projectId}/merge_requests/${iid}`, payload);
 
-export const compareBranches = async (token, projectId, from, to) => {
-  const data = await client(token).get(
+export const compareBranches = async (auth, projectId, from, to) => {
+  const data = await client(auth).get(
     `/projects/${projectId}/repository/compare`,
     {
       // Compare from the merge base, which is what the MR itself will show
@@ -213,16 +213,16 @@ export const compareBranches = async (token, projectId, from, to) => {
   return data.data.diffs;
 };
 
-export const getMRDetails = async (token, projectId, mrIid) =>
-  (await client(token).get(`/projects/${projectId}/merge_requests/${mrIid}`))
+export const getMRDetails = async (auth, projectId, mrIid) =>
+  (await client(auth).get(`/projects/${projectId}/merge_requests/${mrIid}`))
     .data;
 
-export const getMRDiscussions = async (token, projectId, mrIid) => {
+export const getMRDiscussions = async (auth, projectId, mrIid) => {
   const discussions = [];
   let page = 1;
 
   while (page) {
-    const response = await client(token).get(
+    const response = await client(auth).get(
       `/projects/${projectId}/merge_requests/${mrIid}/discussions`,
       { params: { per_page: 100, page } },
     );
@@ -234,7 +234,7 @@ export const getMRDiscussions = async (token, projectId, mrIid) => {
 };
 
 export const getDiffRefsWithRetry = async (
-  token,
+  auth,
   projectId,
   iid,
   retries = 5,
@@ -242,7 +242,7 @@ export const getDiffRefsWithRetry = async (
 ) => {
   for (let i = 0; i < retries; i++) {
     try {
-      const mr = await getMRDetails(token, projectId, iid);
+      const mr = await getMRDetails(auth, projectId, iid);
 
       if (mr.diff_refs?.base_sha && mr.diff_refs?.head_sha) {
         return {
@@ -270,7 +270,7 @@ export const getDiffRefsWithRetry = async (
 
 /**
  * List files in the repository
- * @param {string} token - GitLab API token
+ * @param {Object} auth - { auth, url }, see gitlabClient.js
  * @param {string|number} projectId - Project ID
  * @param {object} options - { ref, path, recursive }
  */
@@ -279,7 +279,7 @@ export const getDiffRefsWithRetry = async (
  * Handles GitLab's pagination by looping through pages until all files are fetched.
  * Supports a safety cap of 2000 files to prevent performance issues on massive repos.
  */
-export const listRepositoryFiles = async (token, projectId, options = {}) => {
+export const listRepositoryFiles = async (auth, projectId, options = {}) => {
   const { ref = "main", path = "", recursive = true } = options;
   const allFiles = [];
   let page = 1;
@@ -288,7 +288,7 @@ export const listRepositoryFiles = async (token, projectId, options = {}) => {
 
   try {
     while (allFiles.length < maxFiles) {
-      const response = await client(token).get(
+      const response = await client(auth).get(
         `/projects/${projectId}/repository/tree`,
         {
           params: {
@@ -321,15 +321,15 @@ export const listRepositoryFiles = async (token, projectId, options = {}) => {
 
 /**
  * Get raw file content from the repository
- * @param {string} token - GitLab API token
+ * @param {Object} auth - { auth, url }, see gitlabClient.js
  * @param {string|number} projectId - Project ID
  * @param {string} filePath - Path to the file
  * @param {string} ref - Branch/Commit reference
  */
-export const getRepositoryFile = async (token, projectId, filePath, ref = "main") => {
+export const getRepositoryFile = async (auth, projectId, filePath, ref = "main") => {
   try {
     const encodedPath = encodeURIComponent(filePath);
-    const response = await client(token).get(
+    const response = await client(auth).get(
       `/projects/${projectId}/repository/files/${encodedPath}/raw`,
       {
         params: { ref },

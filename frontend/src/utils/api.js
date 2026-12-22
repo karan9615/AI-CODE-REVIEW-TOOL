@@ -19,7 +19,7 @@ apiClient.interceptors.request.use(
   (config) => {
     if (import.meta.env.DEV) {
       console.log(`🚀 ${config.method.toUpperCase()} ${config.url}`, {
-        data: config.data,
+        data: config.url === "/auth/login" ? "(hidden)" : config.data,
         params: config.params,
       });
     }

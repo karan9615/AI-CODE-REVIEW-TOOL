@@ -33,15 +33,15 @@ export const mrService = {
    *
    * @returns {Promise<Object>} {iid, status, findings, duplicates, earlierComments, ...}
    */
-  async reviewMR(token, projectId, mrIid, model, apiKey = null, projectContext = "") {
+  async reviewMR(auth, projectId, mrIid, model, apiKey = null, projectContext = "") {
     logger.info(`Starting AI review for MR !${mrIid}`);
 
-    const { mr, shas, diffs } = await this._loadOpenMR(token, projectId, mrIid);
+    const { mr, shas, diffs } = await this._loadOpenMR(auth, projectId, mrIid);
     if (diffs.length === 0) throw new AppError("This merge request has no changes to review.", 422);
 
     const [repoContext, existing, ticket] = await Promise.all([
-      this._repoContext(token, projectId, shas.head_sha, diffs),
-      this._existingComments(token, projectId, mrIid),
+      this._repoContext(auth, projectId, shas.head_sha, diffs),
+      this._existingComments(auth, projectId, mrIid),
       this._jiraTicket(mr),
     ]);
 
@@ -92,11 +92,11 @@ export const mrService = {
    * @returns {Promise<Object>} {results: [{id, result, error?}]} where result
    *   is "inline", "general" (no line), "duplicate" or "failed"
    */
-  async postComments(token, projectId, mrIid, comments) {
-    const { shas, diffs } = await this._loadOpenMR(token, projectId, mrIid);
+  async postComments(auth, projectId, mrIid, comments) {
+    const { shas, diffs } = await this._loadOpenMR(auth, projectId, mrIid);
     const files = diffs.map((diff) => ({ diff, rows: parseDiff(diff.diff) }));
 
-    const discussions = await gl.getMRDiscussions(token, projectId, mrIid);
+    const discussions = await gl.getMRDiscussions(auth, projectId, mrIid);
     const existingKeys = findMarkers(noteBodies(discussions));
 
     const results = await Promise.all(
@@ -109,7 +109,7 @@ export const mrService = {
 
         if (row) {
           try {
-            await gl.createInlineComment(token, projectId, mrIid, {
+            await gl.createInlineComment(auth, projectId, mrIid, {
               body: withMarker(comment.comment, key),
               position: toPosition(row, shas, file.diff),
             });
@@ -121,7 +121,7 @@ export const mrService = {
 
         try {
           const body = `**File:** \`${comment.filePath}\`\n\n${comment.comment}`;
-          await gl.comment(token, projectId, mrIid, withMarker(body, key));
+          await gl.comment(auth, projectId, mrIid, withMarker(body, key));
           return { id: comment.id, result: "general" };
         } catch (err) {
           logger.error(`Failed to post comment on ${comment.filePath}: ${err.message}`);
@@ -140,19 +140,19 @@ export const mrService = {
    *   {source_branch, target_branch} for one that does not exist yet
    * @returns {Promise<Object>} {title, description, current, jiraTicket}
    */
-  async generateContent(token, projectId, source, model, apiKey = null, projectContext = "") {
+  async generateContent(auth, projectId, source, model, apiKey = null, projectContext = "") {
     let diffs;
     let current = null;
     let mr = { title: source.source_branch, source_branch: source.source_branch, description: "" };
 
     if (source.mrIid) {
       [mr, diffs] = await Promise.all([
-        gl.getMRDetails(token, projectId, source.mrIid),
-        gl.getDiffs(token, projectId, source.mrIid),
+        gl.getMRDetails(auth, projectId, source.mrIid),
+        gl.getDiffs(auth, projectId, source.mrIid),
       ]);
       current = { title: mr.title, description: mr.description || "" };
     } else {
-      diffs = await gl.compareBranches(token, projectId, source.target_branch, source.source_branch);
+      diffs = await gl.compareBranches(auth, projectId, source.target_branch, source.source_branch);
     }
 
     if (!diffs || diffs.length === 0) {
@@ -182,13 +182,13 @@ export const mrService = {
   },
 
   /** Create an MR with the title and description the user approved. */
-  async createMR(token, projectId, payload) {
-    return gl.createMR(token, projectId, payload);
+  async createMR(auth, projectId, payload) {
+    return gl.createMR(auth, projectId, payload);
   },
 
   /** Save the title and description the user approved. */
-  async updateMR(token, projectId, mrIid, { title, description }) {
-    return (await gl.updateMR(token, projectId, mrIid, { title, description })).data;
+  async updateMR(auth, projectId, mrIid, { title, description }) {
+    return (await gl.updateMR(auth, projectId, mrIid, { title, description })).data;
   },
 
   /**
@@ -196,8 +196,8 @@ export const mrService = {
    * background, so a new MR may need a few retries.
    * @private
    */
-  async _loadOpenMR(token, projectId, mrIid) {
-    const mr = await gl.getMRDetails(token, projectId, mrIid);
+  async _loadOpenMR(auth, projectId, mrIid) {
+    const mr = await gl.getMRDetails(auth, projectId, mrIid);
 
     if (mr.state === "merged" || mr.state === "closed") {
       throw new AppError(`This merge request is already ${mr.state}.`, 409);
@@ -205,7 +205,7 @@ export const mrService = {
 
     let shas = mr.diff_refs;
     if (!shas?.base_sha || !shas?.head_sha) {
-      shas = await gl.getDiffRefsWithRetry(token, projectId, mrIid);
+      shas = await gl.getDiffRefsWithRetry(auth, projectId, mrIid);
     }
     if (!shas) {
       throw new AppError("GitLab is still preparing this merge request. Try again in a few seconds.", 503);
@@ -213,7 +213,7 @@ export const mrService = {
 
     let diffs = [];
     for (let attempt = 0; attempt < 5; attempt++) {
-      diffs = (await gl.getDiffs(token, projectId, mrIid)) || [];
+      diffs = (await gl.getDiffs(auth, projectId, mrIid)) || [];
       if (diffs.length === 0 || diffs.some((d) => d.diff || d.renamed_file)) break;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
@@ -222,10 +222,10 @@ export const mrService = {
   },
 
   /** @private */
-  async _repoContext(token, projectId, ref, diffs) {
+  async _repoContext(auth, projectId, ref, diffs) {
     try {
       const paths = diffs.map((d) => d.new_path);
-      return await repoDiscovery.getRepoContext(token, projectId, ref, paths, diffs);
+      return await repoDiscovery.getRepoContext(auth, projectId, ref, paths, diffs);
     } catch (err) {
       logger.warn(`Repo discovery failed: ${err.message}`);
       return EMPTY_REPO_CONTEXT;
@@ -233,9 +233,9 @@ export const mrService = {
   },
 
   /** @private */
-  async _existingComments(token, projectId, mrIid) {
+  async _existingComments(auth, projectId, mrIid) {
     try {
-      const discussions = await gl.getMRDiscussions(token, projectId, mrIid);
+      const discussions = await gl.getMRDiscussions(auth, projectId, mrIid);
       const forPrompt = discussions
         .flatMap((d) => d.notes)
         .filter((note) => note.position?.new_path && note.body)
