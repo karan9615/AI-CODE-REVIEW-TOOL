@@ -1,3 +1,6 @@
+import { isSameLine } from "./lineMapper.js";
+import { REMOVED } from "./privacy.js";
+
 /**
  * One-click fixes, posted as GitLab suggestions.
  *
@@ -10,7 +13,6 @@ const LINE_ID = /^\s*[NO]\d+ [+\- ]?/;
 // "// ...", "# rest of the code…" and similar stand for code the AI left out
 const PLACEHOLDER = /^\s*(\/\/|#|--|\/\*|<!--|\{\/\*).*(\.\.\.|…)|^\s*(\.\.\.|…)\s*$/;
 
-const normalize = (line) => line.replace(/\s+/g, " ").trim();
 const indentOf = (line) => line.match(/^[ \t]*/)[0];
 const splitLines = (text) => (text === "" ? [] : text.split("\n"));
 
@@ -30,6 +32,7 @@ export function cleanFix(fix) {
     original = original.map(strip);
     replacement = replacement.map(strip);
   }
+  if (replacement.some((line) => line.includes(REMOVED))) return null; // Would commit the placeholder
   if (replacement.some((line) => PLACEHOLDER.test(line) && !original.includes(line))) return null;
 
   return { original: original.join("\n"), replacement: replacement.join("\n") };
@@ -52,7 +55,7 @@ export function resolveFix(rows, row, fix) {
   for (let start = Math.max(0, at - wanted.length + 1); start <= at; start++) {
     const found = lines.slice(start, start + wanted.length);
     const consecutive = found.length === wanted.length && found.every((r, i) => r.newLine === found[0].newLine + i);
-    if (consecutive && found.every((r, i) => normalize(r.text) === normalize(wanted[i]))) matches.push(found);
+    if (consecutive && found.every((r, i) => isSameLine(wanted[i], r.text))) matches.push(found);
   }
   if (matches.length !== 1) return null;
 

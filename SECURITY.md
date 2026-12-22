@@ -13,7 +13,7 @@
 - The key comes from `SESSION_SECRET`. The server does not start without one, except on your own machine.
 - Changing `SESSION_SECRET` signs everyone out. Do that if it may have leaked.
 - Sessions end after 30 days. There is no server-side list, so to cut off one user, revoke their token in GitLab.
-- Tokens, cookies and AI keys are never logged.
+- Tokens, cookies, AI keys and AI answers are never logged.
 
 #### 2. **Helmet.js Security Headers**
 

@@ -104,8 +104,6 @@ ${JSON.stringify(diffs, null, 2)}
       apiKey,
     });
 
-    logger.info(`✨ AI Generated Content for MR: "${result.title}"`);
-
     // Safety check: Some models might return an object for description instead of a string
     if (result.description && typeof result.description !== "string") {
       result.description = formatDescriptionToMarkdown(result.description);
@@ -495,6 +493,7 @@ You have access to:
 Constraints:
 - "lineId" is the ID at the start of the line, for example "N13" or "O13"
 - "code" is the text of that one line, copied exactly, without the ID and the +/- sign
+- "[secret removed]" stands for a secret value that was taken out before you saw the code. Report it as a hardcoded secret if it is in source code, and copy it as it is in "code"
 - If the problem spans several lines, use the single line where it starts
 - A comment whose code does not match its line cannot be posted inline
 - Comments must match the JSON schema exactly

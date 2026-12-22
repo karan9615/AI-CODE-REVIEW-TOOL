@@ -1,4 +1,5 @@
 import { AIService } from "./AIService.js";
+import { redactSecrets } from "../review/privacy.js";
 
 /**
  * Run AI generation with specified model
@@ -11,5 +12,6 @@ export async function runAI(modelKey, prompt, config = {}) {
     throw new Error("Invalid AI prompt");
   }
 
-  return await AIService.generate(modelKey, prompt, config);
+  // Every prompt passes here, so no part of it can skip this
+  return await AIService.generate(modelKey, redactSecrets(prompt), config);
 }

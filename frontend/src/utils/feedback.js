@@ -1,4 +1,4 @@
-import { GITLAB_COM, currentServer } from "./server";
+import { projectKey } from "./server";
 
 /**
  * What the user decided about each finding, newest first. It keeps rejected
@@ -12,10 +12,7 @@ const MAX_REJECTED = 200; // The most the API accepts
 
 export const VERDICTS = { posted: "Posted", minor: "Not important", wrong: "Wrong" };
 
-const storageKey = (projectId) => {
-  const server = currentServer();
-  return `ai_feedback_${server === GITLAB_COM ? "" : `${server}_`}${projectId}`;
-};
+const storageKey = (projectId) => projectKey("ai_feedback", projectId);
 
 /** Finding IDs are the key of the issue plus its position in the review. */
 export const keyOf = (finding) => finding.id.replace(/-\d+$/, "");

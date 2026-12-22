@@ -3,6 +3,7 @@ import { googleProvider } from "./providers/GoogleProvider.js";
 import { huggingFaceProvider } from "./providers/HuggingFaceProvider.js";
 import { mistralProvider } from "./providers/MistralProvider.js";
 import { getModelConfig } from "../config/aiConfig.js";
+import { redactSecrets } from "../review/privacy.js";
 import logger from "../utils/logger.js";
 
 /**
@@ -119,7 +120,8 @@ export class AIService {
       try {
         return JSON.parse(clean);
       } catch (error) {
-        logger.error("❌ Critical: Failed to parse AI JSON response:", response);
+        // Not the response itself: it quotes the code under review
+        logger.error(`❌ Failed to parse AI JSON response (${response.length} characters)`);
         throw new Error("AI response was not valid JSON and could not be recovered.");
       }
     }
@@ -200,7 +202,7 @@ export class AIService {
       throw new Error(`Provider "${provider.name}" is not available.`);
     }
 
-    return await provider.embed(text, customConfig);
+    return await provider.embed(redactSecrets(text), customConfig);
   }
 }
 

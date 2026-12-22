@@ -2,12 +2,14 @@ import React, { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AiProgress } from "../common/AiProgress";
 import { Alert } from "../common/Alert";
+import { AiPermission, SentTo } from "../common/AiPermission";
 import { ModelSelect } from "../common/ModelSelect";
 import { BranchLine, PageTitle } from "../common/PageTitle";
 import { Button } from "../ui/Button";
 import { ContentEditor } from "./ContentEditor";
 import { useModels } from "../../context/ModelsContext";
 import { useToast } from "../../context/ToastContext";
+import { useAiPermission } from "../../hooks/useAiPermission";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { generateContent, updateContent } from "../../utils/mrApi";
 import { paths } from "../../utils/paths";
@@ -17,6 +19,8 @@ import { cancelTask, startTask, useTask } from "../../utils/tasks";
 /** Propose a new title and description for an MR, and save it once approved. */
 export function RewriteSession({ project, mr }) {
   const { model } = useModels();
+  const permission = useAiPermission(project);
+  const canRun = Boolean(model) && permission.allowed;
   const navigate = useNavigate();
   const { state } = useLocation();
   const toast = useToast();
@@ -35,10 +39,10 @@ export function RewriteSession({ project, mr }) {
   };
 
   useEffect(() => {
-    if (autoStarted.current || !model || !state?.start || proposal || task.status !== "idle") return;
+    if (autoStarted.current || !canRun || !state?.start || proposal || task.status !== "idle") return;
     autoStarted.current = true;
     run();
-  }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canRun]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leave = () => {
     navigate(listPath);
@@ -83,11 +87,14 @@ export function RewriteSession({ project, mr }) {
             </Button>
           }
         />
+      ) : !permission.allowed ? (
+        <AiPermission project={project} permission={permission} />
       ) : (
         <div className="card space-y-5 p-5 sm:p-6">
           {task.status === "error" && <Alert>{task.error}</Alert>}
           <ModelSelect />
-          <Button onClick={run} disabled={!model}>
+          <SentTo permission={permission} />
+          <Button onClick={run} disabled={!canRun}>
             {task.status === "error" ? "Try again" : "Write a proposal"}
           </Button>
         </div>

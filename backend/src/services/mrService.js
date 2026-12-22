@@ -6,6 +6,7 @@ import {
 } from "../review/reviewService.js";
 import { parseDiff, resolveAnchor, snippetAround, toPosition } from "../review/lineMapper.js";
 import { changedSince, isNearEdit } from "../review/changedSince.js";
+import { isPrivateFile, withoutPrivateFiles } from "../review/privacy.js";
 import { commentKey, withMarker, findMarkers } from "../review/commentMarker.js";
 import { resolveFix, toPlainFix, toSuggestion } from "../review/suggestedFix.js";
 import jiraDiscovery from "./jiraDiscovery.js";
@@ -44,14 +45,17 @@ export const mrService = {
    * @returns {Promise<Object>} {iid, status, scope, headSha, findings, stillOpen, duplicates, rejected, ...}
    *   where scope is "changes" or "all", headSha is the commit to pass as
    *   `since` next time (null when parts were not reviewed), and stillOpen has
-   *   the pending findings whose line still exists, with their current place
+   *   the pending findings whose line still exists, with their current place.
+   *   withheld has the paths of changed files that are never sent to the AI
    */
   async reviewMR(auth, projectId, mrIid, model, apiKey = null, projectContext = "", options = {}) {
     const { rejected = [], since = null, pending = [] } = options;
     logger.info(`Starting AI review for MR !${mrIid}`);
 
-    const { mr, shas, diffs: allDiffs } = await this._loadOpenMR(auth, projectId, mrIid);
-    if (allDiffs.length === 0) throw new AppError("This merge request has no changes to review.", 422);
+    const loaded = await this._loadOpenMR(auth, projectId, mrIid);
+    const { mr, shas } = loaded;
+    const { diffs: allDiffs, withheld } = withoutPrivateFiles(loaded.diffs);
+    if (loaded.diffs.length === 0) throw new AppError("This merge request has no changes to review.", 422);
 
     const changes = since ? await this._changedSince(auth, projectId, since, shas.head_sha, allDiffs) : null;
     const diffs = changes || allDiffs;
@@ -98,6 +102,7 @@ export const mrService = {
       scope: changes ? "changes" : "all",
       headSha: failedChunks === 0 ? shas.head_sha : (changes && since) || null,
       findings,
+      withheld,
       stillOpen: findStillOpen(pending, allDiffs, changes || []),
       duplicates: all.length - fresh.length,
       rejected: fresh.length - shown.length,
@@ -193,10 +198,15 @@ export const mrService = {
       );
     }
 
+    const allowed = withoutPrivateFiles(diffs).diffs;
+    if (allowed.length === 0) {
+      throw new AppError("Only files that are never sent to the AI have changed, such as .env. Write the text yourself.", 422);
+    }
+
     const ticket = await this._jiraTicket(mr);
     const { title, description } = await generateMRContent(
       model,
-      diffs,
+      allowed,
       apiKey,
       projectContext,
       ticket?.content || "",
@@ -281,7 +291,7 @@ export const mrService = {
       const discussions = await gl.getMRDiscussions(auth, projectId, mrIid);
       const forPrompt = discussions
         .flatMap((d) => d.notes)
-        .filter((note) => note.position?.new_path && note.body)
+        .filter((note) => note.position?.new_path && note.body && !isPrivateFile(note.position.new_path))
         .map((note) => ({
           filePath: note.position.new_path,
           line: note.position.new_line || note.position.old_line,

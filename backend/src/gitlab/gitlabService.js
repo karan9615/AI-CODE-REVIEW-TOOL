@@ -1,4 +1,5 @@
 import { client } from "./gitlabClient.js";
+import { isPrivateFile } from "../review/privacy.js";
 
 export const getProjects = async (auth, options = {}) => {
   const { page = 1, perPage = 20, search = "" } = options;
@@ -331,6 +332,8 @@ export const listRepositoryFiles = async (auth, projectId, options = {}) => {
  * @param {string} ref - Branch/Commit reference
  */
 export const getRepositoryFile = async (auth, projectId, filePath, ref = "main") => {
+  // These files are only read to give the AI context
+  if (isPrivateFile(filePath)) return null;
   try {
     const encodedPath = encodeURIComponent(filePath);
     const response = await client(auth).get(

@@ -53,6 +53,11 @@ export default {
   isLocal,
   sessionSecret: getSessionSecret(),
   gitlabUrls: getGitlabUrls(),
+  // Projects whose code must never go to an AI provider: IDs, project paths or group paths
+  blockedProjects: (process.env.AI_BLOCKED_PROJECTS || "")
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase().replace(/^\/+|\/+$/g, ""))
+    .filter(Boolean),
   supabaseUrl: process.env.SUPABASE_URL,
   supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY,
 };
