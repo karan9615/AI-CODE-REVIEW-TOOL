@@ -1,18 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileCode2 } from "lucide-react";
 import { Alert } from "../common/Alert";
 import { Button } from "../ui/Button";
 import { FindingCard } from "./FindingCard";
+import { SEVERITIES } from "./Severity";
 import { isDone } from "../../utils/reviewDraft";
 import { postComments } from "../../utils/mrApi";
 import { plural } from "../../utils/text";
-
-const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "critical", label: "Critical" },
-  { id: "high", label: "High" },
-  { id: "medium", label: "Medium" },
-];
 
 /** Keep the diff's file order, and put the findings of one file together. */
 function groupByFile(findings) {
@@ -77,8 +71,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     }
   };
 
-  const openInGitLab = (
-    <Button variant="secondary" size="sm" icon={ExternalLink} href={mr.web_url}>
+  const openInGitLab = (className) => (
+    <Button variant="secondary" icon={ExternalLink} href={mr.web_url} className={className}>
       Open in GitLab
     </Button>
   );
@@ -92,7 +86,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
         </Button>
       }
     >
-      {review.failedChunks} of {review.totalChunks} parts of this diff could not be reviewed, so there may be more to find.
+      {review.failedChunks} of {review.totalChunks} parts of this diff could not be reviewed, so there may be more to
+      find.
     </Alert>
   );
 
@@ -101,10 +96,12 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
       <div className="space-y-4">
         {partial}
         {review.status === "skipped" && (
-          <Alert type="info">There is no text to review. The changes are binary files, renames, or files GitLab does not show a diff for.</Alert>
+          <Alert type="info">
+            There is no text to review. The changes are binary files, renames, or files GitLab does not show a diff for.
+          </Alert>
         )}
         {review.status === "clean" && (
-          <Alert type="success" action={openInGitLab}>
+          <Alert type="success" action={openInGitLab()}>
             {review.earlierComments > 0
               ? `Nothing new. ${plural(review.earlierComments, "comment")} from earlier reviews ${review.earlierComments === 1 ? "is" : "are"} on this merge request.`
               : "The AI found no issues in this diff."}
@@ -114,89 +111,135 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     );
   }
 
-  return (
-    <div>
-      <div className="space-y-4">
-        {partial}
-        <p className="max-w-prose text-lg">
-          {postedCount === 0
-            ? "Choose the comments worth posting. Nothing from this review is on GitLab yet."
-            : open.length === 0
-              ? "Every finding from this review is on the merge request."
-              : `${postedCount} posted, ${open.length} left to decide.`}
-        </p>
-      </div>
+  const count = (severity) => review.findings.filter((f) => f.severity === severity).length;
+  const filters = [
+    { id: "all", label: "All findings", count: review.findings.length },
+    ...SEVERITIES.map((s) => ({ ...s, count: count(s.id) })).filter((s) => s.count > 0),
+  ];
+  const selectLabel = allShownSelected
+    ? "Clear selection"
+    : ["Select all", filter !== "all" && filter, hasUnconfirmed && "with a confirmed line"].filter(Boolean).join(" ");
 
-      <div className="mb-6 mt-5 flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Show severity" className="flex flex-wrap gap-2">
-          {FILTERS.map(({ id, label }) => {
-            const count = id === "all" ? review.findings.length : review.findings.filter((f) => f.severity === id).length;
-            if (count === 0) return null;
-            return (
+  const status =
+    postedCount === 0
+      ? "Nothing from this review is on GitLab yet."
+      : open.length === 0
+        ? "Every finding from this review is on the merge request."
+        : `${postedCount} posted, ${open.length} left to decide.`;
+
+  const postError = error && (
+    <Alert>Posting failed. {error} You can try again: comments that already went through are not posted twice.</Alert>
+  );
+
+  // Shown in the side panel on wide screens and in a bottom bar on narrow ones
+  const postButton = (className) =>
+    open.length > 0 && (
+      <Button className={className} onClick={post} disabled={chosen.length === 0} isLoading={posting}>
+        {chosen.length === 0 ? "Post comments" : `Post ${plural(chosen.length, "comment")} to !${mr.iid}`}
+      </Button>
+    );
+  const selectedText = open.length === 0 ? "All done" : `${chosen.length} of ${open.length} selected`;
+
+  return (
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_272px] lg:items-start lg:gap-8">
+      <aside aria-label="Review summary" className="mb-6 lg:sticky lg:top-8 lg:order-2 lg:mb-0">
+        <div className="card">
+          <div className="p-4">
+            <h2 className="font-semibold">Choose what to post</h2>
+            <p className="mt-1 text-[13px] leading-5 text-muted">{status}</p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Show severity"
+            className="flex flex-wrap gap-1 border-t border-line p-2 lg:flex-col"
+          >
+            {filters.map(({ id, label, dot, count: total }) => (
               <button
                 key={id}
                 type="button"
                 aria-pressed={filter === id}
                 onClick={() => setFilter(id)}
-                className={`min-h-[36px] rounded-md border px-3 text-sm font-semibold ${
-                  filter === id ? "border-ink bg-ink text-page" : "border-control bg-panel hover:bg-sunken"
+                className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
+                  filter === id ? "bg-accent-soft font-medium text-accent-text" : "hover:bg-sunken"
                 }`}
               >
-                {label} <span className="font-normal tabular-nums">{count}</span>
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot || "bg-accent"}`} />
+                {label}
+                <span className="tabular-nums lg:ml-auto">{total}</span>
               </button>
-            );
-          })}
+            ))}
+          </div>
+
+          <div className="hidden space-y-3 border-t border-line p-4 lg:block">
+            <p aria-live="polite" className="font-medium tabular-nums">
+              {selectedText}
+            </p>
+            {postError}
+            {postButton("w-full")}
+            {openInGitLab("w-full")}
+          </div>
         </div>
-        {shownOpen.length > 0 && (
-          <Button variant="quiet" size="sm" className="ml-auto" onClick={toggleShown} disabled={posting}>
-            {allShownSelected ? "Clear selection" : `Select all ${[filter !== "all" && filter, hasUnconfirmed && "with a confirmed line"].filter(Boolean).join(" ")}`.trim()}
-          </Button>
-        )}
-      </div>
+      </aside>
 
-      <div className="space-y-8">
-        {groups.map(([filePath, findings]) => (
-          <section key={filePath} aria-label={filePath}>
-            <h2 className="mb-2 break-all font-mono text-sm font-semibold">{filePath}</h2>
-            <ul className="space-y-4">
-              {findings.map((finding) => (
-                <FindingCard
-                  key={finding.id}
-                  finding={finding}
-                  text={edits[finding.id] ?? finding.comment}
-                  selected={selected.includes(finding.id)}
-                  result={results[finding.id]}
-                  disabled={posting}
-                  onToggle={() => toggle(finding.id)}
-                  onEdit={(text) =>
-                    onChange({
-                      edits: { ...edits, [finding.id]: text },
-                      selected: [...new Set([...selected, finding.id])],
-                    })
-                  }
-                />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      <div className="min-w-0 lg:order-1">
+        {partial && <div className="mb-5">{partial}</div>}
 
-      <div className="sticky bottom-0 -mx-4 mt-8 border-t border-line bg-panel px-4 py-3 sm:-mx-6 sm:px-6">
-        {error && (
-          <div className="mb-3">
-            <Alert>Posting failed. {error} You can try again: comments that already went through are not posted twice.</Alert>
+        {(shownOpen.length > 0 || hasUnconfirmed) && (
+          <div className="mb-4 flex min-h-[32px] items-center justify-between gap-3">
+            <p className="text-muted">
+              {plural(shown.length, "finding")} in {plural(groups.length, "file")}
+            </p>
+            {shownOpen.length > 0 && (
+              <Button
+                variant="quiet"
+                size="sm"
+                className="-mr-2 !text-accent-text"
+                onClick={toggleShown}
+                disabled={posting}
+              >
+                {selectLabel}
+              </Button>
+            )}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <p aria-live="polite" className="mr-auto tabular-nums">
-            {open.length === 0 ? "All done" : `${chosen.length} of ${open.length} selected`}
-          </p>
-          {postedCount > 0 && openInGitLab}
-          {open.length > 0 && (
-            <Button onClick={post} disabled={chosen.length === 0} isLoading={posting}>
-              {chosen.length === 0 ? "Post comments" : `Post ${plural(chosen.length, "comment")} to !${mr.iid}`}
-            </Button>
-          )}
+
+        <div className="space-y-8">
+          {groups.map(([filePath, findings]) => (
+            <section key={filePath} aria-label={filePath}>
+              <h2 className="mb-3 flex items-center gap-2 font-mono text-[13px] font-medium">
+                <FileCode2 size={16} aria-hidden="true" className="shrink-0 text-muted" />
+                <span className="break-all">{filePath}</span>
+              </h2>
+              <ul className="space-y-4">
+                {findings.map((finding) => (
+                  <FindingCard
+                    key={finding.id}
+                    finding={finding}
+                    text={edits[finding.id] ?? finding.comment}
+                    selected={selected.includes(finding.id)}
+                    result={results[finding.id]}
+                    disabled={posting}
+                    onToggle={() => toggle(finding.id)}
+                    onEdit={(text) =>
+                      onChange({
+                        edits: { ...edits, [finding.id]: text },
+                        selected: [...new Set([...selected, finding.id])],
+                      })
+                    }
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+
+        <div className="sticky bottom-0 z-20 -mx-4 mt-8 space-y-3 border-t border-line bg-panel px-4 py-3 shadow-float sm:-mx-8 sm:px-8 lg:hidden">
+          {postError}
+          <div className="flex items-center gap-3">
+            <p className="mr-auto font-medium tabular-nums">{selectedText}</p>
+            {open.length > 0 ? postButton() : openInGitLab()}
+          </div>
         </div>
       </div>
     </div>

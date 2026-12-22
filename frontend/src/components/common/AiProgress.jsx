@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { Logo } from "./AppShell";
 import { Button } from "../ui/Button";
-import { Spinner } from "../ui/Spinner";
 
 const elapsed = (since) => {
   const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
@@ -17,20 +17,23 @@ export function AiProgress({ title, children, startedAt, onCancel }) {
   }, []);
 
   return (
-    <div className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-panel p-6">
-      <Spinner className="mt-1 h-5 w-5 text-accent-text" />
-      <div className="min-w-0 flex-1 basis-60">
-        <p role="status" className="text-lg font-bold">
+    <div className="card overflow-hidden">
+      <div aria-hidden="true" className="h-1 overflow-hidden bg-accent-soft">
+        <div className="busy h-full w-2/5 animate-slide rounded-full bg-accent" />
+      </div>
+      <div className="flex flex-col items-center px-6 py-14 text-center">
+        <Logo className="mb-5 h-14 w-14 rounded-2xl" />
+        <p role="status" className="text-lg font-semibold">
           {title}
         </p>
-        <p className="mt-1 max-w-prose text-muted">{children}</p>
-        <p className="mt-3 tabular-nums">
-          <span className="text-muted">Running for</span> {elapsed(startedAt)}
+        <p className="mt-2 max-w-md leading-6 text-muted">{children}</p>
+        <p className="mb-6 mt-5 rounded-full bg-sunken px-3 py-1 text-[13px] tabular-nums text-muted">
+          Running for {elapsed(startedAt)}
         </p>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
-      <Button variant="secondary" onClick={onCancel}>
-        Cancel
-      </Button>
     </div>
   );
 }

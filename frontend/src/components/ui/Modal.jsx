@@ -17,15 +17,20 @@ export function Modal({ isOpen, onClose, title, children }) {
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current.close()}
-      className="w-[calc(100%-2rem)] max-w-xl rounded-lg border border-line bg-panel p-0 text-ink shadow-xl backdrop:bg-black/50"
+      className="w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-panel p-0 text-ink shadow-float backdrop:bg-[#0D0F1C]/60"
     >
       {isOpen && (
         <div className="p-6">
           <div className="mb-4 flex items-start justify-between gap-4">
-            <h2 id={titleId} className="text-xl font-bold">
+            <h2 id={titleId} className="text-lg font-semibold">
               {title}
             </h2>
-            <button type="button" aria-label="Close" onClick={() => ref.current.close()} className="-m-2 rounded-md p-2 text-muted hover:bg-sunken hover:text-ink">
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => ref.current.close()}
+              className="-m-1.5 rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink"
+            >
               <X size={20} aria-hidden="true" />
             </button>
           </div>

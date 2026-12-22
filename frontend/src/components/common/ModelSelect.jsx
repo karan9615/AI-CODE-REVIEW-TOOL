@@ -4,7 +4,8 @@ import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { useModels } from "../../context/ModelsContext";
 
-export function ModelSelect({ className, disabled }) {
+/** `inline` puts the label beside the field, for toolbars. */
+export function ModelSelect({ className, inline }) {
   const { models, model, setModel, error, loadModels } = useModels();
 
   if (error) {
@@ -20,5 +21,7 @@ export function ModelSelect({ className, disabled }) {
       </Alert>
     );
   }
-  return <Select label="AI model" value={model} onChange={setModel} options={models} className={className} disabled={disabled} />;
+  return (
+    <Select label="AI model" value={model} onChange={setModel} options={models} className={className} inline={inline} />
+  );
 }

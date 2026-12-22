@@ -2,57 +2,87 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Colours come from the logo: violet on deep navy. Violet is the only accent.
+ * Red, amber and green are kept for meaning (severity, status, diffs).
+ * Each status colour has a readable text shade and a "soft" background.
+ */
 @layer base {
   :root {
     color-scheme: light;
-    --page: 246 247 249;
+    --page: 248 248 252;
     --panel: 255 255 255;
-    --sunken: 237 240 245;
-    --line: 214 220 229;
-    --control: 131 142 159;
-    --ink: 27 34 48;
-    --muted: 84 94 111;
+    --sunken: 243 243 248;
+    --line: 230 230 239;
+    --control: 201 201 217;
+    --ink: 23 23 42;
+    --muted: 93 93 117;
 
-    /* Blue pencil: the editor's mark. Used only for actions and selection. */
-    --accent: 43 80 216;
-    --accent-hover: 33 64 180;
-    --accent-text: 43 80 216;
+    --accent: 108 61 232;
+    --accent-hover: 91 45 212;
+    --accent-text: 91 47 208;
+    --accent-soft: 242 238 254;
 
-    --danger: 178 32 56;
-    --warn: 138 78 0;
-    --ok: 21 107 70;
-    --added: 225 244 232;
-    --deleted: 252 231 233;
+    --danger: 190 32 44;
+    --danger-soft: 254 236 237;
+    --warn: 146 84 0;
+    --warn-soft: 255 244 217;
+    --ok: 22 116 72;
+    --ok-soft: 229 247 237;
+
+    --added: 236 250 242;
+    --added-gutter: 212 241 223;
+    --deleted: 255 240 241;
+    --deleted-gutter: 252 219 222;
+
+    --shadow: 23 23 42;
   }
 
   .dark {
     color-scheme: dark;
-    --page: 20 25 34;
-    --panel: 27 34 45;
-    --sunken: 36 44 57;
-    --line: 52 63 79;
-    --control: 112 126 147;
-    --ink: 230 234 241;
-    --muted: 163 174 190;
+    --page: 14 15 26;
+    --panel: 23 24 38;
+    --sunken: 31 33 50;
+    --line: 41 43 64;
+    --control: 66 69 97;
+    --ink: 237 237 246;
+    --muted: 164 165 190;
 
-    --accent: 58 94 226;
-    --accent-hover: 78 112 236;
-    --accent-text: 151 175 255;
+    --accent: 117 72 240;
+    --accent-hover: 133 92 247;
+    --accent-text: 187 168 255;
+    --accent-soft: 42 33 78;
 
-    --danger: 255 143 154;
-    --warn: 242 184 96;
-    --ok: 112 208 158;
-    --added: 28 58 47;
-    --deleted: 72 37 46;
+    --danger: 255 154 158;
+    --danger-soft: 62 27 37;
+    --warn: 255 200 105;
+    --warn-soft: 56 41 20;
+    --ok: 97 217 158;
+    --ok-soft: 20 51 38;
+
+    --added: 19 41 34;
+    --added-gutter: 26 60 46;
+    --deleted: 51 25 35;
+    --deleted-gutter: 76 34 46;
+
+    --shadow: 0 0 0;
   }
 
   body {
-    @apply bg-page text-ink font-sans antialiased;
+    @apply bg-page font-sans text-sm text-ink antialiased;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.2);
   }
 
   :focus-visible {
     outline: 2px solid rgb(var(--accent-text));
     outline-offset: 2px;
+  }
+
+  .on-brand :focus-visible {
+    outline-color: white;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -62,31 +92,50 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
-    /* A spinner that cannot spin still has to read as "busy" */
-    .spinner {
+    /* A busy sign that cannot move still has to read as "busy" */
+    .busy {
       animation: pulse 2s infinite !important;
     }
   }
 }
 
 @layer components {
+  .card {
+    @apply rounded-xl border border-line bg-panel shadow-card;
+  }
+
   .field {
-    @apply block w-full rounded-md border border-control bg-panel px-3 py-2 text-ink placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60;
+    @apply block w-full rounded-lg border border-control bg-panel px-3 py-2 text-sm leading-5 text-ink shadow-sm transition-colors placeholder:text-muted hover:border-muted/60 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .field:focus {
+    outline: none;
+    border-color: rgb(var(--accent));
+    box-shadow: 0 0 0 3px rgb(var(--accent) / 0.22);
   }
 
   select.field {
-    @apply appearance-none pr-9;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23838E9F' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    @apply cursor-pointer appearance-none truncate pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%238583A3' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.6rem center;
-    background-size: 1.1rem;
+    background-position: right 0.65rem center;
+    background-size: 1rem;
   }
 
   .label {
-    @apply mb-1.5 block text-sm font-semibold;
+    @apply mb-1.5 block text-sm font-medium;
   }
 
   .hint {
-    @apply mt-1.5 text-sm text-muted;
+    @apply mt-1.5 text-[13px] leading-5 text-muted;
+  }
+
+  .check {
+    @apply h-[18px] w-[18px] shrink-0 cursor-pointer appearance-none rounded-[5px] border border-control bg-panel hover:border-accent disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .check:checked {
+    @apply border-accent bg-accent;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='white' stroke-width='3.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");
   }
 }

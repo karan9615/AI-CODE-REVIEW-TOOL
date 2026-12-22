@@ -26,31 +26,48 @@ export function ContentEditor({ initial, current, submitLabel, onSubmit, seconda
   };
 
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <div>
-        <label htmlFor={titleId} className="label">
-          Title
-        </label>
-        <input id={titleId} className="field text-lg font-semibold" value={title} maxLength={MAX_TITLE} onChange={(e) => setTitle(e.target.value)} required />
+    <form onSubmit={submit} className="card">
+      <div className="space-y-5 p-5 sm:p-6">
+        <div>
+          <label htmlFor={titleId} className="label">
+            Title
+          </label>
+          <input
+            id={titleId}
+            className="field text-[15px] font-medium"
+            value={title}
+            maxLength={MAX_TITLE}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor={descriptionId} className="label">
+            Description (Markdown)
+          </label>
+          <textarea
+            id={descriptionId}
+            rows={16}
+            className="field font-mono text-[13px] leading-6"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+
+        {current && (
+          <details className="rounded-lg border border-line bg-sunken/50 px-4 py-3">
+            <summary className="cursor-pointer font-medium">What GitLab has now</summary>
+            <p className="mt-3 font-medium">{current.title}</p>
+            <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[13px] text-muted">
+              {current.description || "No description"}
+            </pre>
+          </details>
+        )}
+
+        {error && <Alert>{error}</Alert>}
       </div>
-      <div>
-        <label htmlFor={descriptionId} className="label">
-          Description (Markdown)
-        </label>
-        <textarea id={descriptionId} rows={16} className="field font-mono text-sm leading-6" value={description} onChange={(e) => setDescription(e.target.value)} />
-      </div>
 
-      {current && (
-        <details className="rounded-lg border border-line bg-panel p-4">
-          <summary className="cursor-pointer font-semibold">What GitLab has now</summary>
-          <p className="mt-3 font-semibold">{current.title}</p>
-          <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-sm text-muted">{current.description || "No description"}</pre>
-        </details>
-      )}
-
-      {error && <Alert>{error}</Alert>}
-
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-b-xl border-t border-line bg-sunken/50 px-5 py-4 sm:px-6">
         <Button type="submit" isLoading={saving} disabled={!title.trim()}>
           {submitLabel}
         </Button>

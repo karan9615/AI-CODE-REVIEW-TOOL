@@ -32,13 +32,10 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     if (import.meta.env.DEV) {
-      console.log(
-        `✅ ${response.config.method.toUpperCase()} ${response.config.url}`,
-        {
-          status: response.status,
-          data: response.data,
-        },
-      );
+      console.log(`✅ ${response.config.method.toUpperCase()} ${response.config.url}`, {
+        status: response.status,
+        data: response.data,
+      });
     }
     return response;
   },
@@ -78,8 +75,7 @@ export const api = async (path, body = {}, method = "POST", { signal } = {}) => 
     if (error.response) {
       // The request was made and the server responded with a status code outside of 2xx
       const errorData = error.response.data || {};
-      errorMessage =
-        errorData.error || errorData.message || `HTTP ${error.response.status}`;
+      errorMessage = errorData.error || errorData.message || `HTTP ${error.response.status}`;
 
       // Handle structural details (common in GitLab/NestJS/Axios responses)
       if (errorData.details) {

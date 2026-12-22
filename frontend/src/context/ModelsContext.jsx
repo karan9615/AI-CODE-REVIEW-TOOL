@@ -28,7 +28,8 @@ export function ModelsProvider({ children }) {
       const data = await api("/config/models", null, "GET");
       const saved = remembered();
       const initial = data.find((m) => m.key === saved) || data.find((m) => m.recommended) || data[0];
-      setModels(data.map((m) => ({ label: m.label, value: m.key })));
+      // "Mistral Large (mistral-large-latest) - Fast" -> "Mistral Large - Fast"
+      setModels(data.map((m) => ({ label: m.label.replace(/\s*\([^)]*\)/, ""), value: m.key })));
       setModelState(initial?.key || "");
       if (!initial) setError("No AI model is available for the provider you signed in with.");
     } catch (err) {

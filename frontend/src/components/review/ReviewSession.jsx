@@ -41,7 +41,9 @@ export function ReviewSession({ project, mr, backLabel, onBack }) {
     const undecided = openCount(draft);
     if (
       undecided > 0 &&
-      !window.confirm(`Review again? A new review replaces the ${plural(undecided, "finding")} you have not posted, including your edits.`)
+      !window.confirm(
+        `Review again? A new review replaces the ${plural(undecided, "finding")} you have not posted, including your edits.`,
+      )
     ) {
       return;
     }
@@ -50,48 +52,56 @@ export function ReviewSession({ project, mr, backLabel, onBack }) {
 
   const running = task.status === "running";
 
+  const showDraft = draft && !running;
+
   return (
     <div>
-      <PageTitle title={mr.title} backLabel={backLabel} onBack={onBack}>
+      <PageTitle
+        title={mr.title}
+        backLabel={backLabel}
+        onBack={onBack}
+        actions={
+          showDraft &&
+          task.status !== "error" && (
+            <Button variant="secondary" icon={RotateCw} onClick={rerun}>
+              Review again
+            </Button>
+          )
+        }
+      >
         <BranchLine mr={mr} />
-        {draft?.review.jiraTicket && !running && <p>Checked against Jira ticket {draft.review.jiraTicket.key}</p>}
+        {showDraft && (
+          <p className="mt-1.5 text-[13px]">
+            Reviewed {timeAgo(draft.reviewedAt)}
+            {draft.review.jiraTicket && `, checked against Jira ticket ${draft.review.jiraTicket.key}`}
+          </p>
+        )}
       </PageTitle>
 
       {running ? (
         <AiProgress title="Reviewing the code" startedAt={task.startedAt} onCancel={task.cancel}>
-          The AI is reading the diff and the files it touches. Large merge requests can take a few minutes. You will see every finding here before anything goes to GitLab.
+          The AI is reading the diff and the files it touches. Large merge requests can take a few minutes. You will see
+          every finding here before anything goes to GitLab.
         </AiProgress>
       ) : (
         <>
           {task.status === "error" && (
-            <div className="mb-6">
+            <div className="mb-5">
               <Alert>
                 {task.error}
-                {draft && " The findings below are from the earlier review."}
+                {draft && <p className="mt-1 text-muted">The findings below are from the earlier review.</p>}
               </Alert>
             </div>
           )}
           {(!draft || task.status === "error") && (
-            <div className="mb-8 flex flex-wrap items-end gap-3">
+            <div className="card mb-8 flex flex-wrap items-end gap-3 p-5">
               <ModelSelect className="min-w-0 max-w-md flex-1 basis-64" />
               <Button onClick={run} disabled={!model}>
                 {task.status === "error" ? "Try again" : "Start review"}
               </Button>
             </div>
           )}
-          {draft && (
-            <>
-              {task.status !== "error" && (
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-4">
-                  <p className="text-muted">Reviewed {timeAgo(draft.reviewedAt)}</p>
-                  <Button variant="secondary" size="sm" icon={RotateCw} onClick={rerun}>
-                    Review again
-                  </Button>
-                </div>
-              )}
-              <FindingsReview project={project} mr={mr} draft={draft} onChange={update} onRerun={rerun} />
-            </>
-          )}
+          {draft && <FindingsReview project={project} mr={mr} draft={draft} onChange={update} onRerun={rerun} />}
         </>
       )}
     </div>

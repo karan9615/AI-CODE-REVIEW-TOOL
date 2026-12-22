@@ -1,11 +1,12 @@
 import React, { useCallback, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { CheckCircle2, ExternalLink, ScanSearch } from "lucide-react";
 import { AiProgress } from "../common/AiProgress";
 import { Alert } from "../common/Alert";
 import { ModelSelect } from "../common/ModelSelect";
 import { BranchLine, PageTitle } from "../common/PageTitle";
 import { Button } from "../ui/Button";
 import { Combobox } from "../ui/Combobox";
+import { Steps } from "../ui/Steps";
 import { ContentEditor } from "./ContentEditor";
 import { ReviewSession } from "../review/ReviewSession";
 import { useAiTask } from "../../hooks/useAiTask";
@@ -14,6 +15,8 @@ import { api } from "../../utils/api";
 import { createMR, generateContent } from "../../utils/mrApi";
 
 const branchOption = (name) => (name ? { value: name, label: name } : null);
+
+const STEPS = ["Branches", "Title and description", "Code review"];
 
 /** Branches, then title and description, then an optional code review. */
 export function CreateMR({ project, onCreated }) {
@@ -84,18 +87,26 @@ export function CreateMR({ project, onCreated }) {
   if (created) {
     return (
       <div className="max-w-3xl">
-        <PageTitle title={`!${created.iid} is open`}>
-          <p>{created.title}</p>
-        </PageTitle>
-        <p className="mb-6 max-w-prose">Run an AI review before your team looks at it. You decide which findings are posted.</p>
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={() => setReviewing(true)}>Review code</Button>
-          <Button variant="secondary" icon={ExternalLink} href={created.web_url}>
-            Open in GitLab
-          </Button>
-          <Button variant="quiet" onClick={reset}>
-            Create another
-          </Button>
+        <PageTitle title="New merge request" />
+        <Steps steps={STEPS} current={2} />
+        <div className="card p-6">
+          <CheckCircle2 size={28} aria-hidden="true" className="text-ok" />
+          <h2 className="mt-3 text-lg font-semibold">!{created.iid} is open</h2>
+          <p className="mt-1 text-muted">{created.title}</p>
+          <p className="mb-6 mt-4 max-w-prose leading-6">
+            Run an AI review before your team looks at it. You decide which findings are posted.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button icon={ScanSearch} onClick={() => setReviewing(true)}>
+              Review code
+            </Button>
+            <Button variant="secondary" icon={ExternalLink} href={created.web_url}>
+              Open in GitLab
+            </Button>
+            <Button variant="quiet" onClick={reset}>
+              Create another
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -104,10 +115,11 @@ export function CreateMR({ project, onCreated }) {
   if (content) {
     return (
       <div className="max-w-3xl">
-        <PageTitle title="Check the title and description" backLabel="Branches" onBack={() => setContent(null)}>
+        <PageTitle title="New merge request" backLabel="Change branches" onBack={() => setContent(null)}>
           <BranchLine mr={{ source_branch: source.value, target_branch: target.value }} />
           {content.jiraTicket && <p>Written with Jira ticket {content.jiraTicket.key}</p>}
         </PageTitle>
+        <Steps steps={STEPS} current={1} />
         <ContentEditor initial={content} submitLabel="Create merge request" onSubmit={create} />
       </div>
     );
@@ -116,32 +128,68 @@ export function CreateMR({ project, onCreated }) {
   return (
     <div className="max-w-3xl">
       <PageTitle title="New merge request" />
+      <Steps steps={STEPS} current={0} />
 
       {task.status === "running" ? (
         <AiProgress title="Writing a title and description" startedAt={task.startedAt} onCancel={task.cancel}>
           You can edit both before the merge request is created.
         </AiProgress>
       ) : (
-        <div className="space-y-6">
-          {task.status === "error" && <Alert>{task.error}</Alert>}
+        <div className="card">
+          <div className="space-y-6 p-5 sm:p-6">
+            {task.status === "error" && <Alert>{task.error}</Alert>}
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Combobox label="Source branch" value={source} onChange={setSource} loadOptions={loadBranches} placeholder="Search branches" />
-            <Combobox label="Target branch" value={target} onChange={setTarget} loadOptions={loadBranches} placeholder="Search branches" />
-            <Combobox label="Assignee" optional value={assignee} onChange={setAssignee} loadOptions={loadMembers} placeholder="Search people" />
-            <Combobox label="Reviewer" optional value={reviewer} onChange={setReviewer} loadOptions={loadMembers} placeholder="Search people" />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Combobox
+                label="Source branch"
+                value={source}
+                onChange={setSource}
+                loadOptions={loadBranches}
+                placeholder="Search branches"
+              />
+              <Combobox
+                label="Target branch"
+                value={target}
+                onChange={setTarget}
+                loadOptions={loadBranches}
+                placeholder="Search branches"
+              />
+              <Combobox
+                label="Assignee"
+                optional
+                value={assignee}
+                onChange={setAssignee}
+                loadOptions={loadMembers}
+                placeholder="Search people"
+              />
+              <Combobox
+                label="Reviewer"
+                optional
+                value={reviewer}
+                onChange={setReviewer}
+                loadOptions={loadMembers}
+                placeholder="Search people"
+              />
+            </div>
+
+            {sameBranch && (
+              <Alert type="warning">Source and target are the same branch. Choose two different ones.</Alert>
+            )}
+
+            <label className="flex w-fit cursor-pointer items-center gap-2.5">
+              <input
+                type="checkbox"
+                className="check"
+                checked={removeSource}
+                onChange={(e) => setRemoveSource(e.target.checked)}
+              />
+              Delete the source branch after merging
+            </label>
+
+            <ModelSelect />
           </div>
 
-          {sameBranch && <Alert type="warning">Source and target are the same branch. Choose two different ones.</Alert>}
-
-          <label className="flex w-fit cursor-pointer items-center gap-3">
-            <input type="checkbox" className="h-5 w-5 accent-accent" checked={removeSource} onChange={(e) => setRemoveSource(e.target.checked)} />
-            Delete the source branch after merging
-          </label>
-
-          <ModelSelect />
-
-          <div className="flex flex-wrap gap-3 border-t border-line pt-6">
+          <div className="flex flex-wrap gap-2 rounded-b-xl border-t border-line bg-sunken/50 px-5 py-4 sm:px-6">
             <Button onClick={propose} disabled={!ready || !model}>
               Write title and description
             </Button>

@@ -2,14 +2,15 @@ import React from "react";
 import { Spinner } from "./Spinner";
 
 const VARIANTS = {
-  primary: "bg-accent text-white hover:bg-accent-hover",
-  secondary: "border border-control bg-panel text-ink hover:bg-sunken",
-  quiet: "text-ink hover:bg-sunken",
+  primary: "bg-accent text-white shadow-sm hover:bg-accent-hover",
+  soft: "bg-accent-soft text-accent-text hover:bg-accent/15",
+  secondary: "border border-control bg-panel text-ink shadow-sm hover:bg-sunken",
+  quiet: "text-muted hover:bg-sunken hover:text-ink",
 };
 
 const SIZES = {
-  sm: "min-h-[36px] px-3 text-sm",
-  md: "min-h-[42px] px-4",
+  sm: "h-8 px-3 text-[13px]",
+  md: "h-[38px] px-4 text-sm",
 };
 
 /** A button, or a link styled as one when `href` is given. */
@@ -17,10 +18,10 @@ export const Button = React.forwardRef(function Button(
   { children, variant = "primary", size = "md", className = "", disabled, isLoading, icon: Icon, href, ...props },
   ref,
 ) {
-  const classes = `inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
+  const classes = `inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
   const content = (
     <>
-      {isLoading ? <Spinner /> : Icon && <Icon size={size === "sm" ? 16 : 18} aria-hidden="true" />}
+      {isLoading ? <Spinner /> : Icon && <Icon size={16} aria-hidden="true" />}
       {children}
     </>
   );
@@ -34,7 +35,14 @@ export const Button = React.forwardRef(function Button(
   }
 
   return (
-    <button ref={ref} type="button" className={classes} disabled={disabled || isLoading} aria-busy={isLoading || undefined} {...props}>
+    <button
+      ref={ref}
+      type="button"
+      className={classes}
+      disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
+      {...props}
+    >
       {content}
     </button>
   );
