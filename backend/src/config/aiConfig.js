@@ -119,9 +119,20 @@ export const AI_PROVIDERS = {
     name: "Mistral",
     enabled: true,
     models: [
+      // First, because a free Mistral key can use it. Large and Small need a paid plan
+      {
+        key: "ministral-14b",
+        label: "Ministral 14B (ministral-14b-latest) - Works on free plans",
+        provider: "mistral",
+        config: {
+          model: "ministral-14b-latest",
+          temperature: 0.2,
+        },
+        recommended: true,
+      },
       {
         key: "mistral-large",
-        label: "Mistral Large (mistral-large-latest) - High Precision",
+        label: "Mistral Large (mistral-large-latest) - Paid plans",
         provider: "mistral",
         config: {
           model: "mistral-large-latest",
@@ -131,20 +142,10 @@ export const AI_PROVIDERS = {
       },
       {
         key: "mistral-small",
-        label: "Mistral Small (mistral-small-latest) - Fast",
+        label: "Mistral Small (mistral-small-latest) - Paid plans",
         provider: "mistral",
         config: {
           model: "mistral-small-latest",
-          temperature: 0.2,
-        },
-        recommended: false,
-      },
-      {
-        key: "pixtral-large",
-        label: "Pixtral Large (pixtral-large-latest) - SOTA",
-        provider: "mistral",
-        config: {
-          model: "pixtral-large-latest",
           temperature: 0.2,
         },
         recommended: false,
@@ -177,35 +178,20 @@ export function getAvailableModels() {
   return models;
 }
 
+/** Key of a model that came from the AI company's own list, e.g. "mistral/ministral-14b-latest". */
+export const listedKey = (provider, id) => `${provider}/${id}`;
+
+function getListedModel(modelKey) {
+  const [, provider, id] = String(modelKey).match(/^([a-z]+)\/([a-z0-9][\w.:-]{0,99})$/i) || [];
+  if (!AI_PROVIDERS[provider] || id.includes("..")) return null;
+  return { key: modelKey, label: id, provider, listed: true, config: { model: id, temperature: 0.2 } };
+}
+
 /**
  * Get model configuration by key
  * @param {string} modelKey - The model key (e.g., "gemini-3.1-flash-lite")
  * @returns {Object|null} Model configuration or null if not found
  */
 export function getModelConfig(modelKey) {
-  const models = getAvailableModels();
-  return models.find((m) => m.key === modelKey) || null;
+  return getAvailableModels().find((m) => m.key === modelKey) || getListedModel(modelKey);
 }
-
-/**
- * Validate if a model key is valid
- * @param {string} modelKey - The model key to validate
- * @returns {boolean} True if valid, false otherwise
- */
-export function isValidModel(modelKey) {
-  return getModelConfig(modelKey) !== null;
-}
-
-/**
- * Get all valid model keys
- * @returns {Array<string>} Array of valid model keys
- */
-export function getValidModelKeys() {
-  return getAvailableModels().map((m) => m.key);
-}
-
-// Backward compatibility: Export models in the old format for API
-export const AI_MODELS = getAvailableModels().map((m) => ({
-  key: m.key,
-  label: m.recommended ? `${m.label} - Recommended` : m.label,
-}));

@@ -11,7 +11,7 @@ const openai = apiKey ? new OpenAI({ apiKey }) : null;
 
 /**
  * OpenAI Provider
- * Supports: GPT-4, GPT-4 Turbo, GPT-3.5 Turbo
+ * Supports: GPT-4o and later
  */
 export class OpenAIProvider {
   constructor() {
@@ -24,29 +24,6 @@ export class OpenAIProvider {
    */
   isAvailable() {
     return this.client !== null;
-  }
-
-  /**
-   * List available models from OpenAI
-   */
-  async listModels(apiKey = null) {
-    const client = apiKey ? new OpenAI({ apiKey }) : this.client;
-    if (!client) return [];
-
-    try {
-      const response = await client.models.list();
-      return response.data
-        .filter((m) => m.id.includes("gpt-"))
-        .map((m) => ({
-          key: m.id,
-          label: `${m.id} (OpenAI)`,
-          provider: "openai",
-          config: { model: m.id },
-        }));
-    } catch (error) {
-      console.error("OpenAI listModels error:", error.message);
-      return [];
-    }
   }
 
   /**
@@ -70,9 +47,9 @@ export class OpenAIProvider {
     }
 
     const {
-      model = "gpt-4",
+      model,
       temperature = 0.2,
-      maxTokens = 4000,
+      maxTokens = 16000, // Newer models also count their reasoning in this
       systemPrompt = "You are a helpful senior software engineer. Follow instructions strictly and return structured output when requested.",
       responseMimeType,
       responseSchema,
@@ -80,8 +57,9 @@ export class OpenAIProvider {
 
     const completionConfig = {
       model,
-      temperature,
-      max_tokens: maxTokens,
+      // Models after GPT-4 only accept their own temperature
+      ...(/^gpt-4/.test(model) && { temperature }),
+      max_completion_tokens: maxTokens,
       messages: [
         {
           role: "system",

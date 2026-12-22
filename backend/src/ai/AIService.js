@@ -2,7 +2,9 @@ import { openaiProvider } from "./providers/OpenAIProvider.js";
 import { googleProvider } from "./providers/GoogleProvider.js";
 import { huggingFaceProvider } from "./providers/HuggingFaceProvider.js";
 import { mistralProvider } from "./providers/MistralProvider.js";
-import { getModelConfig } from "../config/aiConfig.js";
+import envConfig from "../../config/envConfig.js";
+import { isProvider, listModels } from "./modelCatalog.js";
+import { getAvailableModels as getChosenModels, getModelConfig, listedKey } from "../config/aiConfig.js";
 import { redactSecrets } from "../review/privacy.js";
 import logger from "../utils/logger.js";
 
@@ -15,6 +17,12 @@ const PROVIDER_REGISTRY = {
   google: googleProvider,
   huggingface: huggingFaceProvider,
   mistral: mistralProvider,
+};
+
+const SERVER_KEYS = {
+  google: envConfig.geminiApiKey,
+  mistral: process.env.MISTRAL_API_KEY,
+  openai: envConfig.openApiKey,
 };
 
 /**
@@ -143,45 +151,45 @@ export class AIService {
   }
 
   /**
-   * Get all available models (only those with configured API keys)
-   * @param {Object} userAiConfig - Optional user-provided AI configuration from session
-   * @returns {Promise<Array>} Array of available model configurations
+   * The models this user can choose. With their own key: everything the AI
+   * company lists for it. With the server's key: the models chosen in
+   * aiConfig.js, because the owner of the server pays for them, without those
+   * that the company no longer offers.
+   *
+   * @param {Object} own - { provider, apiKey } of the user, or null
+   * @returns {Promise<Array>} [{key, label, provider, recommended}]
    */
-  static async getAvailableModels(userAiConfig = null) {
-    const { getAvailableModels: getStaticModels } = await import("../config/aiConfig.js");
-    const staticModels = getStaticModels();
-    
-    // 1. Get models that are statically enabled in config
-    let enabledModels = staticModels.filter((model) => {
-      const provider = PROVIDER_REGISTRY[model.provider];
-      const isSystemAvailable = provider && provider.isAvailable();
-      const isUserAvailable = userAiConfig && userAiConfig.provider === model.provider && userAiConfig.apiKey;
-      return isSystemAvailable || isUserAvailable;
-    });
+  static async getAvailableModels(own = null) {
+    const chosen = getChosenModels();
 
-    // 2. Dynamically fetch models from the provider's API if a user key is provided
-    if (userAiConfig && userAiConfig.apiKey && PROVIDER_REGISTRY[userAiConfig.provider]?.listModels) {
-      try {
-        const provider = PROVIDER_REGISTRY[userAiConfig.provider];
-        const dynamicModels = await provider.listModels(userAiConfig.apiKey);
-        
-        const existingKeys = new Set(enabledModels.map(m => m.key));
-        for (const dm of dynamicModels) {
-          if (!existingKeys.has(dm.key)) {
-            enabledModels.push(dm);
-          }
+    if (own?.apiKey && isProvider(own.provider)) {
+      const { models } = await listModels(own.provider, own.apiKey);
+      const favourite = chosen.find((m) => m.provider === own.provider && m.recommended)?.config.model;
+      return models
+        .map(({ id, label }) => ({
+          key: listedKey(own.provider, id),
+          label,
+          provider: own.provider,
+          recommended: id === favourite,
+        }))
+        .sort((a, b) => Number(b.recommended) - Number(a.recommended));
+    }
+
+    const byProvider = await Promise.all(
+      Object.entries(SERVER_KEYS).map(async ([provider, key]) => {
+        const models = chosen.filter((m) => m.provider === provider);
+        if (!key || models.length === 0) return [];
+        try {
+          const { ids } = await listModels(provider, key);
+          const offered = models.filter((m) => ids.has(m.config.model));
+          return offered.length > 0 ? offered : models;
+        } catch (error) {
+          logger.warn(`Cannot check the models of ${provider}: ${error.message}`);
+          return models;
         }
-      } catch (err) {
-        console.error(`Failed to fetch dynamic models for ${userAiConfig.provider}:`, err.message);
-      }
-    }
-
-    // 3. If the user explicitly selected a provider at login, ONLY show models for that provider
-    if (userAiConfig && userAiConfig.provider) {
-      enabledModels = enabledModels.filter(m => m.provider === userAiConfig.provider);
-    }
-
-    return enabledModels;
+      }),
+    );
+    return byProvider.flat();
   }
 
   /**
