@@ -1,5 +1,5 @@
-import React, { Component } from 'react';
-import { Button } from '../ui/Button';
+import React, { Component } from "react";
+import { Button } from "../ui/Button";
 
 /**
  * Error Boundary Component
@@ -20,7 +20,7 @@ export class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('Error Boundary Caught:', error, errorInfo);
+    console.error("Error Boundary Caught:", error, errorInfo);
     this.setState({
       error,
       errorInfo,
@@ -34,12 +34,10 @@ export class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <main className="mx-auto max-w-xl px-6 py-24">
-          <h1 className="mb-3 text-2xl font-bold">This page stopped working</h1>
-          <p className="mb-6 text-muted">
-            Reload to continue. Reviews you have not posted yet are kept in this tab.
-          </p>
+          <h1 className="mb-3 text-xl font-semibold">This page stopped working</h1>
+          <p className="mb-6 text-muted">Reload to continue. Reviews you have not posted yet are kept in this tab.</p>
           {import.meta.env.DEV && this.state.error && (
-            <pre className="mb-6 max-h-60 overflow-auto rounded-md bg-sunken p-4 text-sm">
+            <pre className="mb-6 max-h-60 overflow-auto rounded-lg bg-sunken p-4 text-sm">
               {this.state.error.toString()}
               {this.state.errorInfo?.componentStack}
             </pre>

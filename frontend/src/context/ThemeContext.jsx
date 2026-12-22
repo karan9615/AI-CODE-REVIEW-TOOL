@@ -16,10 +16,7 @@ export function ThemeProvider({ children }) {
     const updateThemeColor = (currentTheme) => {
       const metaThemeColor = document.querySelector('meta[name="theme-color"]');
       if (metaThemeColor) {
-        metaThemeColor.setAttribute(
-          "content",
-          currentTheme === "dark" ? "#141922" : "#F6F7F9"
-        );
+        metaThemeColor.setAttribute("content", currentTheme === "dark" ? "#0E0F1A" : "#F8F8FC");
       }
     };
 
@@ -36,11 +33,7 @@ export function ThemeProvider({ children }) {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
 
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

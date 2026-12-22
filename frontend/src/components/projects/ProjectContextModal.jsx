@@ -6,7 +6,7 @@ import { contextKey, readProjectContext } from "../../utils/mrApi";
 
 export function ProjectContextModal({ isOpen, onClose, project }) {
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Instructions for the AI">
+    <Modal isOpen={isOpen} onClose={onClose} title="AI instructions">
       <ContextForm project={project} onClose={onClose} />
     </Modal>
   );
@@ -30,14 +30,14 @@ function ContextForm({ project, onClose }) {
 
   return (
     <>
-      <label htmlFor={id} className="mb-3 block text-muted">
+      <label htmlFor={id} className="mb-3 block leading-6 text-muted">
         Rules the AI should follow when it reviews {project.name}. They are saved in this browser only.
       </label>
       <textarea
         id={id}
         rows={9}
         maxLength={50000}
-        className="field font-mono text-sm"
+        className="field font-mono text-[13px] leading-6"
         placeholder={"Use the Options API, not the Composition API.\nEvery API call needs an error state."}
         value={context}
         onChange={(e) => setContext(e.target.value)}

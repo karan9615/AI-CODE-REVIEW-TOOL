@@ -1,8 +1,10 @@
 import React, { useState } from "react";
+import { Moon, Sun } from "lucide-react";
 import { Alert } from "../common/Alert";
-import { ThemeToggle } from "../common/ThemeToggle";
+import { Logo } from "../common/AppShell";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
+import { useTheme } from "../../context/ThemeContext";
 
 const PROVIDERS = [
   { value: "google", label: "Google Gemini" },
@@ -10,10 +12,63 @@ const PROVIDERS = [
   { value: "mistral", label: "Mistral AI" },
 ];
 
+const DEMO = [
+  { line: 41, sign: "", code: "const session = await load(id);" },
+  { line: 42, sign: "+", code: "return session.user.name;", target: true },
+];
+
+/** The product in one picture: a finding, its line, and the user's decision. */
+function Demo() {
+  return (
+    <div
+      aria-hidden="true"
+      className="w-full max-w-md overflow-hidden rounded-xl border border-brand-line bg-brand-raised text-white shadow-float"
+    >
+      <div className="p-5">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4A1D29] px-2.5 py-0.5 text-[13px] font-medium text-[#FFA5A9]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" /> Critical
+        </span>
+        <p className="mt-3 text-[15px] font-semibold leading-6">An expired session has no user, so this line throws.</p>
+        <div className="mt-4 overflow-hidden rounded-lg border border-brand-line font-mono text-[13px] leading-7">
+          {DEMO.map(({ line, sign, code, target }) => (
+            <div key={line} className={`flex ${sign ? "bg-[#14302A]" : "bg-brand"}`}>
+              <span
+                className={`w-11 shrink-0 pr-2.5 text-right ${target ? "bg-accent font-semibold" : "text-brand-muted"}`}
+              >
+                {line}
+              </span>
+              <span className="w-6 shrink-0 text-center text-brand-muted">{sign}</span>
+              <span className="truncate">{code}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-2.5 border-t border-brand-line bg-[#241D45] px-5 py-3.5 text-sm font-medium">
+        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-accent">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="white"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M6 12.5l4 4 8-9" />
+          </svg>
+        </span>
+        Post this comment
+      </div>
+    </div>
+  );
+}
+
 export function LoginView({ loading, error, onLogin }) {
+  const { theme, toggleTheme } = useTheme();
   const [token, setToken] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [provider, setProvider] = useState("google");
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
 
   const submit = (event) => {
     event.preventDefault();
@@ -21,68 +76,91 @@ export function LoginView({ loading, error, onLogin }) {
   };
 
   return (
-    <main className="mx-auto min-h-screen max-w-md px-4 py-8 sm:py-16">
-      <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">GitLab AI Review</h1>
-        <ThemeToggle />
+    <main className="min-h-screen bg-panel lg:grid lg:grid-cols-2">
+      <div className="relative flex min-h-screen flex-col px-6 py-6 sm:px-10">
+        <div className="flex items-center gap-2.5">
+          <Logo />
+          <span className="text-[15px] font-semibold">GitLab AI Review</span>
+          <button
+            type="button"
+            aria-label={theme === "dark" ? "Light theme" : "Dark theme"}
+            onClick={toggleTheme}
+            className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-sunken hover:text-ink"
+          >
+            <ThemeIcon size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mx-auto my-auto w-full max-w-sm py-10">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Sign in with GitLab</h1>
+          <p className="mb-8 mt-2 leading-6 text-muted">
+            Use a personal access token. The AI only comments when you say so.
+          </p>
+
+          <form onSubmit={submit} className="space-y-5">
+            <div>
+              <label htmlFor="token" className="label">
+                GitLab personal access token
+              </label>
+              <input
+                id="token"
+                type="password"
+                autoComplete="off"
+                className="field"
+                placeholder="glpat-"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                aria-describedby="token-hint"
+                required
+              />
+              <p id="token-hint" className="hint">
+                Needs the api scope.{" "}
+                <a
+                  className="font-medium text-accent-text underline underline-offset-2"
+                  href="https://gitlab.com/-/user_settings/personal_access_tokens"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Create a token
+                </a>
+              </p>
+            </div>
+
+            <Select label="AI provider" value={provider} onChange={setProvider} options={PROVIDERS} />
+
+            <div>
+              <label htmlFor="api-key" className="label">
+                API key for this provider <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <input
+                id="api-key"
+                type="password"
+                autoComplete="off"
+                className="field"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                aria-describedby="key-hint"
+              />
+              <p id="key-hint" className="hint">
+                Leave it empty to use the server's key.
+              </p>
+            </div>
+
+            {error && <Alert>{error}</Alert>}
+
+            <Button type="submit" className="w-full" isLoading={loading} disabled={!token.trim()}>
+              Sign in
+            </Button>
+          </form>
+        </div>
       </div>
-      <p className="mb-8 text-lg">The AI reads your merge request. You choose which of its comments your team sees.</p>
 
-      <form onSubmit={submit} className="space-y-6">
-        <div>
-          <label htmlFor="token" className="label">
-            GitLab personal access token
-          </label>
-          <input
-            id="token"
-            type="password"
-            autoComplete="off"
-            className="field"
-            placeholder="glpat-"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            aria-describedby="token-hint"
-            required
-          />
-          <p id="token-hint" className="hint">
-            Needs the api scope.{" "}
-            <a
-              className="font-semibold text-accent-text underline"
-              href="https://gitlab.com/-/user_settings/personal_access_tokens"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Create a token
-            </a>
-          </p>
-        </div>
-
-        <Select label="AI provider" value={provider} onChange={setProvider} options={PROVIDERS} />
-
-        <div>
-          <label htmlFor="api-key" className="label">
-            API key for this provider <span className="font-normal text-muted">(optional)</span>
-          </label>
-          <input
-            id="api-key"
-            type="password"
-            autoComplete="off"
-            className="field"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            aria-describedby="key-hint"
-          />
-          <p id="key-hint" className="hint">
-            Leave it empty to use the server's key.
-          </p>
-        </div>
-
-        {error && <Alert>{error}</Alert>}
-
-        <Button type="submit" className="w-full" isLoading={loading} disabled={!token.trim()}>
-          Sign in
-        </Button>
-      </form>
+      <div className="hidden flex-col items-center justify-center gap-10 bg-brand px-12 lg:flex">
+        <Demo />
+        <p className="max-w-md text-center text-xl font-medium leading-8 text-white">
+          The AI reads your merge request. You choose which of its comments your team sees.
+        </p>
+      </div>
     </main>
   );
 }

@@ -16,11 +16,12 @@ export const reviewMR = (projectId, mrIid, model, signal) =>
 
 /** `source` is { mrIid } or { source_branch, target_branch }. */
 export const generateContent = (projectId, source, model, signal) =>
-  api("/generate-content", { projectId, model, projectContext: readProjectContext(projectId), ...source }, "POST", { signal });
+  api("/generate-content", { projectId, model, projectContext: readProjectContext(projectId), ...source }, "POST", {
+    signal,
+  });
 
 // Writes. These send exactly what the user approved.
-export const postComments = (projectId, mrIid, comments) =>
-  api("/post-comments", { projectId, mrIid, comments });
+export const postComments = (projectId, mrIid, comments) => api("/post-comments", { projectId, mrIid, comments });
 
 export const updateContent = (projectId, mrIid, { title, description }) =>
   api("/update-content", { projectId, mrIid, title, description });

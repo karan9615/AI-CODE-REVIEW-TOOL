@@ -112,7 +112,11 @@ export function Combobox({ label, value, onChange, loadOptions, placeholder = "S
             <X size={16} aria-hidden="true" />
           </button>
         ) : (
-          <ChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-control" />
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted"
+          />
         )}
 
         {open && (
@@ -124,7 +128,7 @@ export function Combobox({ label, value, onChange, loadOptions, placeholder = "S
             tabIndex={-1}
             onScroll={handleScroll}
             onMouseDown={(e) => e.preventDefault()}
-            className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-control bg-panel py-1 shadow-lg"
+            className="absolute z-20 mt-1.5 max-h-60 w-full overflow-y-auto rounded-xl border border-line bg-panel p-1 shadow-float"
           >
             {options.map((option, index) => (
               <li
@@ -135,16 +139,20 @@ export function Combobox({ label, value, onChange, loadOptions, placeholder = "S
                 data-active={index === active}
                 onMouseEnter={() => setActive(index)}
                 onClick={() => choose(option)}
-                className={`cursor-pointer truncate px-3 py-2 ${index === active ? "bg-sunken" : ""} ${
-                  option.value === value?.value ? "font-semibold text-accent-text" : ""
+                className={`cursor-pointer truncate rounded-lg px-2.5 py-2 ${index === active ? "bg-sunken" : ""} ${
+                  option.value === value?.value ? "font-medium text-accent-text" : ""
                 }`}
               >
                 {option.label}
               </li>
             ))}
             {state !== "idle" || options.length === 0 ? (
-              <li role="presentation" className="px-3 py-2 text-sm text-muted">
-                {state === "loading" ? "Loading" : state === "error" ? "Could not load the list. Type to try again." : "No matches"}
+              <li role="presentation" className="px-2.5 py-2 text-muted">
+                {state === "loading"
+                  ? "Loading"
+                  : state === "error"
+                    ? "Could not load the list. Type to try again."
+                    : "No matches"}
               </li>
             ) : null}
           </ul>

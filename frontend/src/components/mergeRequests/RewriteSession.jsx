@@ -55,7 +55,7 @@ export function RewriteSession({ project, mr, onBack, onSaved }) {
           }
         />
       ) : (
-        <div className="space-y-5">
+        <div className="card space-y-5 p-5 sm:p-6">
           {task.status === "error" && <Alert>{task.error}</Alert>}
           <ModelSelect />
           <Button onClick={run} disabled={!model}>
