@@ -213,6 +213,10 @@ export const compareBranches = async (auth, projectId, from, to) => {
   return data.data.diffs;
 };
 
+/** What differs between two commits, also when one does not lead to the other (after a rebase). */
+export const compareCommits = async (auth, projectId, from, to) =>
+  (await client(auth).get(`/projects/${projectId}/repository/compare`, { params: { from, to, straight: true } })).data;
+
 export const getMRDetails = async (auth, projectId, mrIid) =>
   (await client(auth).get(`/projects/${projectId}/merge_requests/${mrIid}`))
     .data;

@@ -17,10 +17,18 @@ export const readProjectContext = (projectId) => {
 };
 
 // AI proposals. These never write to GitLab.
-export const reviewMR = (projectId, mrIid, model, signal) =>
+/** `earlier` is { since, pending } to review only what changed after an earlier review. */
+export const reviewMR = (projectId, mrIid, model, signal, earlier) =>
   api(
     "/review-mr",
-    { projectId, mrIid, model, projectContext: readProjectContext(projectId), rejected: rejectedForReview(projectId) },
+    {
+      projectId,
+      mrIid,
+      model,
+      projectContext: readProjectContext(projectId),
+      rejected: rejectedForReview(projectId),
+      ...earlier,
+    },
     "POST",
     { signal },
   );

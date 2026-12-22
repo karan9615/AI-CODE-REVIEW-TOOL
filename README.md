@@ -164,6 +164,12 @@ The backend must be able to reach the server. For a certificate from a private a
 `NODE_EXTRA_CA_CERTS`. Users cannot type an address of their own, because the backend would then send requests to any
 machine on its network.
 
+### New commits
+
+When commits are pushed after a review, **Review new commits** sends the AI only the parts of the diff they changed, with
+15 lines around each change. Findings you have not decided on stay, unless their line is gone. If GitLab cannot compare
+the two versions, for example after a force push, everything is reviewed again.
+
 ### Rejecting findings
 
 Mark a finding **Wrong** or **Not important** and it stays away until that line of code changes. The newest 20 are also

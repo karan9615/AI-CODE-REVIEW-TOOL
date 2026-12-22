@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { LoadError } from "../common/ScreenMessage";
 import { Loading } from "../ui/Spinner";
@@ -17,6 +17,13 @@ export const withMR = (Screen) =>
       error,
       retry,
     } = useResource(keys.mr(project.id, mrIid), `/projects/${project.id}/merge-requests/${mrIid}`);
+
+    // Notice commits that were pushed while the user was in another tab
+    useEffect(() => {
+      const onVisible = () => document.visibilityState === "visible" && retry();
+      document.addEventListener("visibilitychange", onVisible);
+      return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [retry]);
 
     if (error) {
       return (

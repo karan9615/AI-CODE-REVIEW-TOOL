@@ -93,6 +93,11 @@ export function FindingCard({
               <TriangleAlert size={14} aria-hidden="true" /> Line not confirmed
             </span>
           )}
+          {finding.nearChange && !done && (
+            <span className="flex items-center gap-1.5 font-medium text-warn">
+              <TriangleAlert size={14} aria-hidden="true" /> May be fixed: code near it has changed
+            </span>
+          )}
         </div>
 
         {draft === null && headline && (
