@@ -1,13 +1,14 @@
 /**
- * A stored review is { review, selected, edits, editing, results, reviewedAt }.
+ * A stored review is { review, model, selected, edits, editing, results, reviewedAt }.
  * `edits` are saved comment changes, `editing` is text still in an open editor.
  * Both hold a changed fix under fixKey(id). `noFix` lists findings whose
  * one-click fix the user left out.
  */
 export const fixKey = (id) => `${id}:fix`;
 
-export const newDraft = (review) => ({
+export const newDraft = (review, model) => ({
   review,
+  model,
   selected: [],
   edits: {},
   editing: {},
@@ -24,8 +25,10 @@ export function chosenFix(finding, { edits, noFix = [] }) {
   return replacement === original ? null : { original, replacement };
 }
 
+/** Decided: on the MR, or dismissed by the user. */
 export const isDone = (result) => Boolean(result) && result.result !== "failed";
+export const isDismissed = (result) => result?.result === "dismissed";
 
-/** Findings that are neither posted nor already on the MR. */
+/** Findings the user has not decided on yet. */
 export const openCount = (draft) =>
   draft ? draft.review.findings.filter((f) => !isDone(draft.results[f.id])).length : 0;

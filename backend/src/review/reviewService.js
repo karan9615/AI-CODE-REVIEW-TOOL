@@ -220,6 +220,22 @@ function ensureIssueSection(text) {
   return comment.includes("**Issue:**") ? comment : `**Issue:** ${comment}`;
 }
 
+const MAX_REJECTED_EXAMPLES = 20;
+
+/** Earlier findings that developers rejected, as examples of what not to raise. */
+function describeRejected(rejected) {
+  const examples = rejected.filter(({ issue }) => issue).slice(0, MAX_REJECTED_EXAMPLES);
+  if (examples.length === 0) return "";
+  const lines = examples.map(
+    ({ verdict, category, issue }) =>
+      `- ${verdict === "minor" ? "Not important" : "Wrong"} (${category || "other"}): ${issue.replace(/\s+/g, " ")}`,
+  );
+  return `# FINDINGS DEVELOPERS REJECTED
+Developers of this project checked these earlier findings and rejected them. Do not raise the same point again, and do not repeat the same mistake in reasoning. This does not apply to other problems, even in the same category or file: report those as usual.
+${lines.join("\n")}
+`;
+}
+
 /**
  * Generate inline review comments
  *
@@ -238,7 +254,8 @@ export async function generateInlineReviews(
   apiKey = null,
   projectContext = "",
   jiraContext = "",
-  repoContext = { configs: {}, docs: [], connected: {} }
+  repoContext = { configs: {}, docs: [], connected: {} },
+  rejected = []
 ) {
   // Construct Repository Context sections
   let configsStr = "";
@@ -491,6 +508,7 @@ ${JSON.stringify(rules, null, 2)}
 # EXISTING COMMENTS (Check these to avoid duplicates)
 ${JSON.stringify(existingComments || [], null, 2)}
 
+${describeRejected(rejected)}
 # OUTPUT FORMAT (STRICT REQUIREMENTS)
 
 Return a JSON object {"comments": [...]} where EVERY comment object MUST have:

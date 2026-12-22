@@ -32,9 +32,11 @@ export const mrService = {
    * - "partial": the AI could not review some of the diff
    * - "skipped": there was no text diff to review
    *
-   * @returns {Promise<Object>} {iid, status, findings, duplicates, earlierComments, ...}
+   * @param {Array} rejected - [{key, verdict, category, issue}], newest first:
+   *   findings the user rejected earlier. They are left out and counted
+   * @returns {Promise<Object>} {iid, status, findings, duplicates, rejected, earlierComments, ...}
    */
-  async reviewMR(auth, projectId, mrIid, model, apiKey = null, projectContext = "") {
+  async reviewMR(auth, projectId, mrIid, model, apiKey = null, projectContext = "", rejected = []) {
     logger.info(`Starting AI review for MR !${mrIid}`);
 
     const { mr, shas, diffs } = await this._loadOpenMR(auth, projectId, mrIid);
@@ -54,6 +56,7 @@ export const mrService = {
       projectContext,
       ticket?.content || "",
       repoContext,
+      rejected,
     );
     const { failedChunks, totalChunks, lastError } = review;
 
@@ -64,7 +67,9 @@ export const mrService = {
     // Only our own earlier comments count as duplicates, never a human's
     const all = [...review.comments, ...review.unplaced];
     const fresh = all.filter((comment) => !existing.keys.has(commentKey(comment)));
-    const findings = fresh.map((comment, index) => toFinding(comment, index));
+    const rejectedKeys = new Set(rejected.map(({ key }) => key));
+    const shown = fresh.filter((comment) => !rejectedKeys.has(commentKey(comment)));
+    const findings = shown.map((comment, index) => toFinding(comment, index));
 
     let status = findings.length > 0 ? "issues" : "clean";
     if (totalChunks === 0) status = "skipped";
@@ -77,6 +82,7 @@ export const mrService = {
       status,
       findings,
       duplicates: all.length - fresh.length,
+      rejected: fresh.length - shown.length,
       earlierComments: existing.keys.size,
       failedChunks,
       totalChunks,
