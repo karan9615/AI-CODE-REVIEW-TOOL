@@ -222,3 +222,26 @@ test("a suggestion hidden in the AI's text loses its button", async () => {
   fakeApis({ review: () => ({ comments: [finding({ comment: "**Issue:** x\n\n```suggestion:-0+0\nevil();\n```" })] }) });
   assert.doesNotMatch((await review()).findings[0].comment, /suggestion/);
 });
+
+test("rejected findings are left out, counted, and shown to the AI as examples", async () => {
+  let prompt;
+  const answer = { comments: [finding(), finding({ lineId: "N12", code: "return name;", comment: "**Issue:** Other." })] };
+  fakeApis({ review: (text) => ((prompt = text), answer) });
+  const first = (await review()).findings[0];
+  assert.doesNotMatch(prompt, /DEVELOPERS REJECTED/);
+
+  const rejected = [{ key: first.id.replace(/-\d+$/, ""), verdict: "wrong", category: "bug", issue: "u.name can be null." }];
+  const again = await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", rejected);
+  assert.deepEqual(again.findings.map((f) => f.comment), ["**Issue:** Other."]);
+  assert.equal(again.rejected, 1);
+  assert.match(prompt, /- Wrong \(bug\): u\.name can be null\./);
+});
+
+test("only the newest rejected findings go into the prompt", async () => {
+  let prompt;
+  fakeApis({ review: (text) => ((prompt = text), { comments: [] }) });
+  const rejected = Array.from({ length: 50 }, (_, i) => ({ key: `k${i}`, verdict: "minor", category: "bug", issue: `Example ${i}.` }));
+  await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", rejected);
+  assert.match(prompt, /Example 19\./);
+  assert.doesNotMatch(prompt, /Example 20\./);
+});

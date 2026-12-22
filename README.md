@@ -164,6 +164,12 @@ The backend must be able to reach the server. For a certificate from a private a
 `NODE_EXTRA_CA_CERTS`. Users cannot type an address of their own, because the backend would then send requests to any
 machine on its network.
 
+### Rejecting findings
+
+Mark a finding **Wrong** or **Not important** and it stays away until that line of code changes. The newest 20 are also
+given to the AI as examples of what not to raise. The **Accuracy** screen shows, per AI model, how many findings were
+posted and how many were rejected. Decisions are kept per project in the browser, not on the server.
+
 ### Links and reloads
 
 Every screen has its own URL, so reload, Back and shared links work. Unposted findings, open edits and a half-filled

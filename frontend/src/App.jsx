@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoratio
 import { Alert } from "./components/common/Alert";
 import { ErrorBoundary, RouteError } from "./components/common/ErrorBoundary";
 import { LoginView } from "./components/auth/LoginView";
+import { Accuracy } from "./components/projects/Accuracy";
 import { ProjectLayout } from "./components/projects/ProjectLayout";
 import { ProjectList } from "./components/projects/ProjectList";
 import { CreateBranches } from "./components/mergeRequests/CreateBranches";
@@ -88,6 +89,7 @@ const router = createBrowserRouter([
           { path: "merge-requests", element: <MRList /> },
           { path: "merge-requests/:mrIid/review", Component: withMR(ReviewSession) },
           { path: "merge-requests/:mrIid/description", Component: withMR(RewriteSession) },
+          { path: "accuracy", element: <Accuracy /> },
           { path: "new", element: <CreateBranches /> },
           { path: "new/description", element: <CreateContent /> },
         ],

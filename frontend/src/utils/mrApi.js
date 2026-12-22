@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { rejectedForReview } from "./feedback";
 import { GITLAB_COM, currentServer } from "./server";
 
 /** Project instructions are kept per server. gitlab.com has no prefix, so older ones still work. */
@@ -17,7 +18,12 @@ export const readProjectContext = (projectId) => {
 
 // AI proposals. These never write to GitLab.
 export const reviewMR = (projectId, mrIid, model, signal) =>
-  api("/review-mr", { projectId, mrIid, model, projectContext: readProjectContext(projectId) }, "POST", { signal });
+  api(
+    "/review-mr",
+    { projectId, mrIid, model, projectContext: readProjectContext(projectId), rejected: rejectedForReview(projectId) },
+    "POST",
+    { signal },
+  );
 
 /** `source` is { mrIid } or { source_branch, target_branch }. */
 export const generateContent = (projectId, source, model, signal) =>

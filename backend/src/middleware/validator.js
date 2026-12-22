@@ -21,7 +21,15 @@ export const validateIds = [
   param("mrIid").optional().isInt({ min: 1 }).withMessage("Invalid merge request number"),
 ];
 
-export const validateReview = [projectId, mrIid, model, projectContext];
+export const validateReview = [
+  projectId,
+  mrIid,
+  model,
+  projectContext,
+  body("rejected").optional().isArray({ max: 200 }),
+  body("rejected.*.key").isString().notEmpty(),
+  body(["rejected.*.verdict", "rejected.*.category", "rejected.*.issue"]).optional().isString().isLength({ max: 300 }),
+];
 
 export const validateGenerateContent = [
   projectId,

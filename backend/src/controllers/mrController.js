@@ -25,8 +25,8 @@ export const requireModel = (req, res, next) => {
  * Returns findings for the user to check. Writes nothing to GitLab.
  */
 export const reviewMR = handle("MR review", (req) => {
-  const { projectId, mrIid, model, projectContext } = req.body;
-  return mrService.reviewMR(req.gitlab, projectId, mrIid, model, aiKey(req), projectContext);
+  const { projectId, mrIid, model, projectContext, rejected } = req.body;
+  return mrService.reviewMR(req.gitlab, projectId, mrIid, model, aiKey(req), projectContext, rejected);
 });
 
 /**

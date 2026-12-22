@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { BookOpen, GitPullRequest, Plus } from "lucide-react";
+import { BookOpen, GitPullRequest, Plus, Target } from "lucide-react";
 import { Outlet, useOutletContext, useParams } from "react-router-dom";
 import { AppShell } from "../common/AppShell";
 import { LoadError } from "../common/ScreenMessage";
@@ -19,9 +19,10 @@ export function ProjectLayout() {
 
   const nav = useMemo(
     () => [
-      { to: paths.mrs(projectId), label: "Merge requests", icon: GitPullRequest },
+      { to: paths.mrs(projectId), label: "Merge requests", short: "MRs", icon: GitPullRequest },
       { to: paths.create(projectId), label: "New merge request", short: "New", icon: Plus },
-      { label: "AI instructions", icon: BookOpen, onClick: () => setContextOpen(true) },
+      { label: "AI instructions", short: "Instructions", icon: BookOpen, onClick: () => setContextOpen(true) },
+      { to: paths.accuracy(projectId), label: "Accuracy", icon: Target },
     ],
     [projectId],
   );

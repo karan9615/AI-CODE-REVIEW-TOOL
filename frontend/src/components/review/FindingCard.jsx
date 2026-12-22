@@ -1,16 +1,21 @@
-import React, { useId, useMemo } from "react";
+import React, { useEffect, useId, useMemo, useRef } from "react";
 import { CheckCircle2, PenLine, TriangleAlert } from "lucide-react";
 import { Button } from "../ui/Button";
 import { CodeSnippet } from "./CodeSnippet";
 import { CommentText, Inline, parseComment } from "./CommentText";
 import { SeverityBadge } from "./Severity";
 import { SuggestedFix } from "./SuggestedFix";
-import { isDone } from "../../utils/review";
+import { isDismissed, isDone } from "../../utils/review";
 
 const DONE_TEXT = {
   inline: "Posted on this line",
   general: "Posted as a general comment",
   duplicate: "Already on this merge request",
+};
+
+const DISMISSED_TEXT = {
+  wrong: "Marked as wrong",
+  minor: "Marked as not important",
 };
 
 const lineRange = ({ original, startLine }) => {
@@ -36,11 +41,40 @@ export function FindingCard({
   result,
   disabled,
   onToggle,
+  onDismiss,
+  onRestore,
   onEdit,
 }) {
   const editorId = useId();
   const done = isDone(result);
+  const dismissed = isDismissed(result);
   const { headline, parts } = useMemo(() => parseComment(text), [text]);
+
+  // The buttons change when a finding is dismissed or restored, so keep keyboard focus here
+  const footer = useRef(null);
+  const wasDismissed = useRef(dismissed);
+  useEffect(() => {
+    if (wasDismissed.current !== dismissed) footer.current?.querySelector("button")?.focus();
+    wasDismissed.current = dismissed;
+  }, [dismissed]);
+
+  if (dismissed) {
+    return (
+      <li className="card flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+        <div className="min-w-0 flex-1 basis-64">
+          <p className="break-words leading-6 text-muted">
+            <Inline text={headline || finding.code || finding.filePath} />
+          </p>
+          <p className="mt-0.5 text-[13px] font-medium">{DISMISSED_TEXT[result.verdict]}</p>
+        </div>
+        <div ref={footer}>
+          <Button size="sm" variant="secondary" onClick={onRestore}>
+            Undo
+          </Button>
+        </div>
+      </li>
+    );
+  }
 
   return (
     <li
@@ -165,15 +199,23 @@ export function FindingCard({
                 <input type="checkbox" className="check" checked={selected} disabled={disabled} onChange={onToggle} />
                 Post this comment
               </label>
-              <Button
-                size="sm"
-                variant="quiet"
-                icon={PenLine}
-                disabled={disabled}
-                onClick={() => setDraft(text, fixCode)}
-              >
-                Edit
-              </Button>
+              <div ref={footer} className="-mx-2 flex flex-wrap">
+                <Button size="sm" variant="quiet" disabled={disabled} onClick={() => onDismiss("wrong")}>
+                  Wrong
+                </Button>
+                <Button size="sm" variant="quiet" disabled={disabled} onClick={() => onDismiss("minor")}>
+                  Not important
+                </Button>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  icon={PenLine}
+                  disabled={disabled}
+                  onClick={() => setDraft(text, fixCode)}
+                >
+                  Edit
+                </Button>
+              </div>
             </>
           )}
         </div>

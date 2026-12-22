@@ -1,13 +1,16 @@
 import React, { useMemo } from "react";
 import { ExternalLink, FileCode2 } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Alert } from "../common/Alert";
 import { Button } from "../ui/Button";
 import { FindingCard } from "./FindingCard";
 import { SEVERITIES } from "./Severity";
-import { chosenFix, fixKey, isDone } from "../../utils/review";
+import { chosenFix, fixKey, isDismissed, isDone } from "../../utils/review";
+import { useToast } from "../../context/ToastContext";
+import { recordVerdict, undoVerdict } from "../../utils/feedback";
 import { startTask, useTask } from "../../utils/tasks";
 import { postComments } from "../../utils/mrApi";
+import { paths } from "../../utils/paths";
 import { plural } from "../../utils/text";
 
 /** Keep the diff's file order, and put the findings of one file together. */
@@ -28,6 +31,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
   const setFilter = (id) =>
     setParams(id === "all" ? {} : { severity: id }, { replace: true, preventScrollReset: true });
 
+  const toast = useToast();
+
   const postKey = `post:${project.id}:${mr.iid}`;
   const postTask = useTask(postKey);
   const posting = postTask.status === "running";
@@ -35,7 +40,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
 
   const open = review.findings.filter((f) => !isDone(results[f.id]));
   const chosen = open.filter((f) => selected.includes(f.id));
-  const postedCount = review.findings.length - open.length;
+  const dismissedCount = review.findings.filter((f) => isDismissed(results[f.id])).length;
+  const postedCount = review.findings.length - open.length - dismissedCount;
 
   const shown = review.findings.filter((f) => filter === "all" || f.severity === filter);
   // Bulk selection leaves out findings whose line is not confirmed: those need a look first
@@ -52,6 +58,22 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     onChange({
       selected: allShownSelected ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])],
     });
+  };
+
+  const dismiss = (finding, verdict) => {
+    onChange({
+      results: { ...results, [finding.id]: { id: finding.id, result: "dismissed", verdict } },
+      selected: selected.filter((id) => id !== finding.id),
+    });
+    if (!recordVerdict(project.id, mr.iid, draft.model, [finding], verdict)) {
+      toast.error("This browser is blocking storage, so the finding can come back in the next review.");
+    }
+  };
+
+  const restore = (finding) => {
+    const { [finding.id]: _undone, ...others } = results;
+    onChange({ results: others });
+    undoVerdict(project.id, mr.iid, finding);
   };
 
   const post = () => {
@@ -71,6 +93,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
         const next = { ...results };
         for (const result of response.results) next[result.id] = result;
         onChange({ results: next, selected: selected.filter((id) => !isDone(next[id])) });
+        const posted = chosen.filter((f) => ["inline", "general"].includes(next[f.id]?.result));
+        recordVerdict(project.id, mr.iid, draft.model, posted, "posted");
       },
     );
   };
@@ -116,6 +140,16 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     </Alert>
   );
 
+  const hidden = review.rejected > 0 && (
+    <p className="text-muted">
+      {plural(review.rejected, "finding")} not shown, because you rejected {review.rejected === 1 ? "it" : "them"}{" "}
+      earlier.{" "}
+      <Link to={paths.accuracy(project.id)} className="font-medium text-accent-text underline underline-offset-2">
+        See what you rejected
+      </Link>
+    </p>
+  );
+
   if (review.findings.length === 0) {
     return (
       <div className="space-y-4">
@@ -129,9 +163,12 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
           <Alert type="success" action={openInGitLab()}>
             {review.earlierComments > 0
               ? `Nothing new. ${plural(review.earlierComments, "comment")} from earlier reviews ${review.earlierComments === 1 ? "is" : "are"} on this merge request.`
-              : "The AI found no issues in this diff."}
+              : review.rejected > 0
+                ? "The AI found nothing new in this diff."
+                : "The AI found no issues in this diff."}
           </Alert>
         )}
+        {hidden}
       </div>
     );
   }
@@ -145,12 +182,14 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     ? "Clear selection"
     : ["Select all", filter !== "all" && filter, hasUnconfirmed && "with a confirmed line"].filter(Boolean).join(" ");
 
-  const status =
-    postedCount === 0
-      ? "Nothing from this review is on GitLab yet."
-      : open.length === 0
-        ? "Every finding from this review is on the merge request."
-        : `${postedCount} posted, ${open.length} left to decide.`;
+  let status = "Nothing from this review is on GitLab yet.";
+  if (dismissedCount > 0) {
+    status = `${postedCount} posted, ${dismissedCount} dismissed, ${open.length} left to decide.`;
+  } else if (open.length === 0) {
+    status = "Every finding from this review is on the merge request.";
+  } else if (postedCount > 0) {
+    status = `${postedCount} posted, ${open.length} left to decide.`;
+  }
 
   const postError = error && (
     <Alert>Posting failed. {error} You can try again: comments that already went through are not posted twice.</Alert>
@@ -246,6 +285,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
                     result={results[finding.id]}
                     disabled={posting}
                     onToggle={() => toggle(finding.id)}
+                    onDismiss={(verdict) => dismiss(finding, verdict)}
+                    onRestore={() => restore(finding)}
                     draft={editing[finding.id] ?? null}
                     setDraft={(text, fix) => setEditing(finding.id, text, fix)}
                     fixCode={edits[fixKey(finding.id)] ?? finding.fix?.replacement}
@@ -260,6 +301,8 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
             </section>
           ))}
         </div>
+
+        {hidden && <div className="mt-6">{hidden}</div>}
 
         <div className="sticky bottom-0 z-20 -mx-4 mt-8 space-y-3 border-t border-line bg-panel px-4 py-3 shadow-float sm:-mx-8 sm:px-8 lg:hidden">
           {postError}

@@ -41,7 +41,7 @@ export function ReviewSession({ project, mr }) {
     startTask(
       taskKey,
       (signal) => reviewMR(project.id, mr.iid, model, signal),
-      (review) => setDraft(newDraft(review)),
+      (review) => setDraft(newDraft(review, model)),
     );
   };
 
