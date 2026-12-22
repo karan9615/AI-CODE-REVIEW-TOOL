@@ -1,5 +1,5 @@
 import { mrService } from "../services/mrService.js";
-import { isValidModel, getValidModelKeys } from "../config/aiConfig.js";
+import { getModelConfig } from "../config/aiConfig.js";
 import { assertAiAllowed } from "../utils/aiAccess.js";
 import { handle } from "../utils/handle.js";
 
@@ -12,12 +12,19 @@ import { handle } from "../utils/handle.js";
 /** The user's own AI key from the encrypted session, or an API header. */
 const aiKey = (req) => req.aiConfig?.apiKey || req.headers["x-ai-api-key"];
 
-/** Reject unknown models before any work starts. */
+/** Reject a model this user cannot use, before any work starts. */
 export const requireModel = (req, res, next) => {
-  if (isValidModel(req.body.model)) return next();
-  return res.status(400).json({
-    error: `Valid model is required. Available: ${getValidModelKeys().join(", ")}`,
-  });
+  const model = getModelConfig(req.body.model);
+  const reject = (error) => res.status(400).json({ error });
+
+  if (!model) return reject("Choose an AI model. The one you had is no longer available.");
+  // A key must only ever go to the company it belongs to
+  if (req.aiConfig && req.aiConfig.provider !== model.provider) {
+    return reject("This model needs an API key of another AI company. Choose another model.");
+  }
+  // On the server's key, only the models its owner chose
+  if (model.listed && !aiKey(req)) return reject("This model needs your own API key. Choose another model.");
+  return next();
 };
 
 /**

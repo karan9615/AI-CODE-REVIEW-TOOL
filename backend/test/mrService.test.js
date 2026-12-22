@@ -299,3 +299,28 @@ test("undecided findings follow their line, and leave when it is gone", async ()
     ["far", "N1", false],
   ]);
 });
+
+/** Review with a Mistral API that answers with this error. */
+async function reviewWithError(status, data, model = "mistral-large") {
+  fakeApis({ review: () => ({ comments: [] }) });
+  const adapter = axios.defaults.adapter;
+  axios.defaults.adapter = async (config) => {
+    if (!config.url.includes("mistral.ai")) return adapter(config);
+    throw new axios.AxiosError(`Request failed with status code ${status}`, "ERR", config, {}, { status, data, config });
+  };
+  return mrService.reviewMR(AUTH, 1, 7, model, "key").then(() => null, (error) => error.message);
+}
+
+test("Mistral errors say what to do", async () => {
+  const tier = { object: "error", message: "This model is not available in your subscription tier", type: "tier_not_allowed", code: "1910" };
+  assert.match(await reviewWithError(403, tier), /plan does not include mistral-large-latest\. Choose Ministral 14B/);
+  assert.match(await reviewWithError(403, { message: "Organization is inactive." }), /refused.*Organization is inactive/);
+  assert.match(await reviewWithError(429, { type: "rate_limited", message: "Rate limit exceeded" }), /limit for mistral-large-latest/);
+  assert.match(await reviewWithError(401, { detail: "Invalid API Key" }), /did not accept this API key/);
+});
+
+test("a free Mistral key gets a model it can use, and no retired one", () => {
+  const mistral = getAvailableModels().filter((model) => model.provider === "mistral");
+  assert.equal(mistral.find((model) => model.recommended).config.model, "ministral-14b-latest");
+  assert.equal(mistral.some((model) => model.key.startsWith("pixtral")), false);
+});

@@ -154,7 +154,7 @@ export function LoginView({ loading, error, gitlabUrls, onLogin }) {
                 aria-describedby="key-hint"
               />
               <p id="key-hint" className="hint">
-                Leave it empty to use the server's key.
+                With your own key you can use every model it offers. Leave it empty to use the server&apos;s key.
               </p>
             </div>
 

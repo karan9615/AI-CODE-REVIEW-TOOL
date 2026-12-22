@@ -21,7 +21,16 @@ export function ModelSelect({ className, inline }) {
       </Alert>
     );
   }
+  const loading = models.length === 0;
   return (
-    <Select label="AI model" value={model} onChange={setModel} options={models} className={className} inline={inline} />
+    <Select
+      label="AI model"
+      value={model}
+      onChange={setModel}
+      options={loading ? [{ value: "", label: "Loading models" }] : models}
+      disabled={loading}
+      className={className}
+      inline={inline}
+    />
   );
 }

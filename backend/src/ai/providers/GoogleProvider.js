@@ -28,32 +28,6 @@ export class GoogleProvider {
   }
 
   /**
-   * List available models from Google
-   */
-  async listModels(apiKey = null) {
-    const key = apiKey || envConfig.geminiApiKey;
-    if (!key) return [];
-
-    try {
-      const { default: axios } = await import("axios");
-      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`;
-      const response = await axios.get(url);
-
-      return response.data.models
-        .filter((m) => m.supportedGenerationMethods.includes("generateContent"))
-        .map((m) => ({
-          key: m.name.replace("models/", ""),
-          label: `${m.displayName} (${m.name.replace("models/", "")})`,
-          provider: "google",
-          config: { model: m.name.replace("models/", "") },
-        }));
-    } catch (error) {
-      console.error("Google listModels error:", error.message);
-      return [];
-    }
-  }
-
-  /**
    * Generate completion using Google Gemini models
    * @param {string} prompt - The prompt to send
    * @param {Object} config - Model configuration

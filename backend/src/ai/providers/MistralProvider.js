@@ -1,6 +1,21 @@
 import axios from "axios";
 import logger from "../../utils/logger.js";
 
+/** What went wrong, and what the user can do about it. */
+function explain(error, model) {
+  const status = error.response?.status;
+  const { type, message } = error.response?.data || {};
+  if (status === 401) return "Mistral did not accept this API key. Sign out and sign in with a working one.";
+  if (type === "tier_not_allowed") {
+    return `Your Mistral plan does not include ${model}. Choose Ministral 14B, or upgrade the plan.`;
+  }
+  if (status === 403) return `Mistral refused to run ${model} with this API key${message ? `: ${message}` : ""}.`;
+  if (status === 429) {
+    return `Mistral's limit for ${model} is used up, or your plan does not include it. Wait a minute, or choose Ministral 14B.`;
+  }
+  return typeof message === "string" ? `Mistral said: ${message}` : `Mistral could not be reached: ${error.message}`;
+}
+
 /**
  * Mistral AI Provider Implementation
  */
@@ -15,31 +30,6 @@ class MistralProvider {
     return !!this.apiKey;
   }
 
-  /**
-   * List available models from Mistral
-   */
-  async listModels(apiKey = null) {
-    const key = apiKey || this.apiKey;
-    if (!key) return [];
-
-    try {
-      const response = await axios.get(this.modelsUrl || "https://api.mistral.ai/v1/models", {
-        headers: { Authorization: `Bearer ${key}` },
-      });
-
-      return response.data.data
-        .filter((m) => m.capabilities.completion || m.id.includes("mistral-"))
-        .map((m) => ({
-          key: m.id,
-          label: `${m.id} (Mistral)`,
-          provider: "mistral",
-          config: { model: m.id },
-        }));
-    } catch (error) {
-      logger.error("Mistral listModels error:", error.message);
-      return [];
-    }
-  }
   async generate(prompt, config = {}) {
     const apiKey = config.apiKey || this.apiKey;
 
@@ -51,10 +41,10 @@ class MistralProvider {
       const response = await axios.post(
         this.apiUrl,
         {
-          model: config.model || "mistral-large-latest",
+          model: config.model,
           messages: [{ role: "user", content: prompt }],
           temperature: config.temperature ?? 0.2,
-          max_tokens: config.maxTokens ?? 4000,
+          max_tokens: config.maxTokens ?? 8000,
           response_format: config.responseSchema ? { type: "json_object" } : undefined,
         },
         {
@@ -65,10 +55,12 @@ class MistralProvider {
         }
       );
 
-      return response.data.choices[0].message.content;
+      const { content } = response.data.choices[0].message;
+      // Reasoning models answer in parts: their thoughts, and then the text
+      return Array.isArray(content) ? content.map((part) => (part.type === "text" ? part.text : "")).join("") : content;
     } catch (error) {
       logger.error(`Mistral API Error (${config.model}):`, error.response?.data || error.message);
-      throw new Error(`Mistral generation failed: ${error.message}`);
+      throw new Error(explain(error, config.model));
     }
   }
 

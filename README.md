@@ -164,6 +164,14 @@ The backend must be able to reach the server. For a certificate from a private a
 `NODE_EXTRA_CA_CERTS`. Users cannot type an address of their own, because the backend would then send requests to any
 machine on its network.
 
+### AI models
+
+With their own API key, users choose from the models that Google, Mistral or OpenAI lists for that key. The list is
+fetched when they sign in and kept for ten minutes. Models that cannot review code, such as image and embedding models,
+are left out. A listed model can still be refused, because Mistral does not say which ones a plan includes.
+
+With the server's key, users get the models in `backend/src/config/aiConfig.js`, because the owner of the server pays.
+
 ### Automatic reviews
 
 The projects page lists every open merge request that has you as a reviewer. Turn on **Review automatically when someone
