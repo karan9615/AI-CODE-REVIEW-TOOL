@@ -14,6 +14,7 @@ import { useModels } from "../../context/ModelsContext";
 import { useToast } from "../../context/ToastContext";
 
 import { useMergeRequest } from "../../hooks/useMergeRequest";
+import { describeReview } from "../../utils/reviewResult";
 
 export function ReviewMRs({ project }) {
   const [mrs, setMrs] = useState([]);
@@ -44,6 +45,11 @@ export function ReviewMRs({ project }) {
 
   // Combine errors
   const error = listError || reviewError;
+
+  const reviewResult =
+    reviewSuccess && actionType === "review"
+      ? describeReview(reviewSuccess.comments)
+      : { type: "success", text: "Title & Description have been updated." };
 
   useEffect(() => {
     loadMRs();
@@ -78,7 +84,7 @@ export function ReviewMRs({ project }) {
     resetState();
   };
 
-  const { success: toastSuccess, error: toastError } = useToast();
+  const { success: toastSuccess, warning: toastWarning, error: toastError } = useToast();
 
   const startReview = async () => {
     if (!selectedMR) return;
@@ -89,8 +95,10 @@ export function ReviewMRs({ project }) {
     resetState();
 
     try {
-      await reviewMR(selectedMR.iid, selectedModel);
-      toastSuccess(`Code Review completed for MR #${selectedMR.iid}`);
+      const result = await reviewMR(selectedMR.iid, selectedModel);
+      const { type, text } = describeReview(result.comments);
+      const showToast = type === "success" ? toastSuccess : toastWarning;
+      showToast(`MR #${selectedMR.iid}: ${text}`);
     } catch (err) {
       toastError(err.message || "Failed to complete AI review.");
     } finally {
@@ -228,12 +236,12 @@ export function ReviewMRs({ project }) {
                       initial={{ opacity: 0, y: -20 }}
                       animate={{ opacity: 1, y: 0 }}
                     >
-                      <Alert type="success">
+                      <Alert type={reviewResult.type}>
                         <div className="flex flex-col gap-1">
                           <div className="flex items-center justify-between">
                             <span className="font-bold">
                               {actionType === "review"
-                                ? `Review Complete for MR #${reviewSuccess.iid}`
+                                ? `Review ${reviewSuccess.comments?.status === "partial" ? "Incomplete" : "Complete"} for MR #${reviewSuccess.iid}`
                                 : `Enhancement Complete for MR #${reviewSuccess.iid}`}
                             </span>
                             {reviewSuccess.jiraTicket && (
@@ -243,22 +251,7 @@ export function ReviewMRs({ project }) {
                             )}
                           </div>
                           <span className="text-sm opacity-90">
-                            {actionType === "review" ? (
-                              reviewSuccess.comments?.posted > 0 ? (
-                                <>
-                                  <strong>{reviewSuccess.comments.posted}</strong> comment{reviewSuccess.comments.posted !== 1 ? "s" : ""} posted successfully.
-                                  {reviewSuccess.comments?.failed > 0 && (
-                                    <span className="text-yellow-500 ml-1">
-                                      {reviewSuccess.comments.failed} failed to post.
-                                    </span>
-                                  )}
-                                </>
-                              ) : (
-                                "✅ No issues found — code looks good!"
-                              )
-                            ) : (
-                              "Title & Description have been updated."
-                            )}
+                            {reviewResult.text}
                           </span>
                         </div>
                       </Alert>

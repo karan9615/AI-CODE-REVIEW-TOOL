@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { runAI } from "../ai/aiRouter.js";
 import { mrContentSchema, inlineReviewSchema } from "./reviewSchemas.js";
+import { parseDiff, renderRows, resolveAnchor } from "./lineMapper.js";
 import logger from "../utils/logger.js";
 
 // Cache rules to avoid repeated file reads
@@ -109,17 +110,15 @@ ${JSON.stringify(diffs, null, 2)}
       result.description = formatDescriptionToMarkdown(result.description);
     }
 
-    if (!result.description) {
-      logger.warn("⚠️ AI returned an empty description!");
+    if (!result.title || !result.description) {
+      throw new Error("AI returned an empty title or description");
     }
 
     return result;
   } catch (error) {
     logger.error("❌ MR Content Generation Failed:", error.message);
-    return {
-      title: "MR content create changes",
-      description: "AI review failed to generate content.",
-    };
+    // Never return placeholder text: callers write this result to the MR
+    throw error;
   }
 }
 
@@ -208,291 +207,22 @@ export function formatDescriptionToMarkdown(data) {
   return markdown.trim() || JSON.stringify(d, null, 2);
 }
 
-/**
- * Parse hunk header for line numbers
- */
-function parseHunkHeader(line) {
-  const match = line.match(/^@@ -(\d+),?\d* \+(\d+),?\d* @@/);
-  return match
-    ? {
-        oldLine: parseInt(match[1], 10),
-        newLine: parseInt(match[2], 10),
-      }
-    : null;
-}
-
-/**
- * Process a single diff line
- */
-function processDiffLine(line, lineNumbers, enriched) {
-  const firstChar = line[0];
-  const content = line.substring(1);
-
-  if (firstChar === "-") {
-    enriched.changes.push({
-      type: "deleted",
-      oldLine: lineNumbers.oldLine,
-      content,
-    });
-    lineNumbers.oldLine++;
-  } else if (firstChar === "+") {
-    enriched.changes.push({
-      type: "added",
-      newLine: lineNumbers.newLine,
-      content,
-    });
-    lineNumbers.newLine++;
-  } else if (firstChar === " ") {
-    enriched.contextLines.push({
-      oldLine: lineNumbers.oldLine,
-      newLine: lineNumbers.newLine,
-      content,
-    });
-    lineNumbers.oldLine++;
-    lineNumbers.newLine++;
-  }
-}
-
-/**
- * Build enriched diff information with human-readable line data
- */
-function buildEnrichedDiffs(diffs) {
-  return diffs.map((diff) => {
-    const enriched = {
-      file: diff.new_path,
-      oldFile: diff.old_path,
-      isNew: diff.new_file || false,
-      isDeleted: diff.deleted_file || false,
-      isRenamed: diff.renamed_file || false,
-      isBinary: diff.binary || false,
-      changes: [],
-      contextLines: [],
-    };
-
-    // Skip binary files or files without diffs
-    if (!diff.diff || diff.binary) {
-      return enriched;
-    }
-
-    const lines = diff.diff.split("\n");
-    const lineNumbers = { oldLine: 0, newLine: 0 };
-
-    for (const line of lines) {
-      const hunkHeader = parseHunkHeader(line);
-      if (hunkHeader) {
-        lineNumbers.oldLine = hunkHeader.oldLine;
-        lineNumbers.newLine = hunkHeader.newLine;
-        continue;
-      }
-
-      processDiffLine(line, lineNumbers, enriched);
-    }
-
-    return enriched;
-  });
-}
-
-/**
- * Create line lookup maps for fast validation
- */
-function createLineLookups(enrichedDiff) {
-  const addedLines = new Set();
-  const deletedLines = new Set();
-  const contextNewLines = new Set();
-  const contextOldLines = new Set();
-
-  if (enrichedDiff.changes) {
-    for (const change of enrichedDiff.changes) {
-      if (change.type === "added") {
-        addedLines.add(change.newLine);
-      } else if (change.type === "deleted") {
-        deletedLines.add(change.oldLine);
-      }
-    }
-  }
-
-  if (enrichedDiff.contextLines) {
-    for (const ctx of enrichedDiff.contextLines) {
-      contextNewLines.add(ctx.newLine);
-      contextOldLines.add(ctx.oldLine);
-    }
-  }
-
-  return { addedLines, deletedLines, contextNewLines, contextOldLines };
-}
-
-/**
- * Validate that a comment has at least the Issue section
- * Risk and Fix are encouraged but optional (since we only see diffs, not full context)
- */
-function validateCommentStructure(comment) {
-  const text = comment.comment || "";
-
-  const hasIssue = text.includes("**Issue:**");
-  const hasRisk = text.includes("**Risk:**");
-  const hasFix = text.includes("**Fix:**");
-
-  if (!hasIssue) {
-    console.warn(`❌ Comment missing required Issue section on ${comment.filePath}:${comment.line || comment.oldLine}`);
-    console.warn(`   Comment preview: ${text.substring(0, 100)}...`);
-    return false;
-  }
-
-  // Log warnings for missing optional sections
-  if (!hasRisk || !hasFix) {
-    console.warn(`⚠️  Comment has Issue but missing optional sections on ${comment.filePath}:${comment.line || comment.oldLine}`);
-    console.warn(`   Missing: ${!hasRisk ? "Risk " : ""}${!hasFix ? "Fix" : ""}`);
-  }
-
-  return true;
-}
-
-/**
- * Validate a single comment against enriched diff data
- */
-function validateComment(comment, enrichedDiffs) {
-  const enrichedDiff = enrichedDiffs.find((d) => d.file === comment.filePath);
-
-  if (!enrichedDiff) {
-    console.warn(`❌ File not found: ${comment.filePath}`);
-    return null;
-  }
-
-  if (enrichedDiff.isBinary) {
-    console.warn(`❌ Cannot comment on binary file: ${comment.filePath}`);
-    return null;
-  }
-
-  const { addedLines, deletedLines, contextNewLines, contextOldLines } = createLineLookups(enrichedDiff);
-
-  let isValid = false;
-
-  // Ensure line numbers are integers
-  if (comment.line !== undefined && comment.line !== null) comment.line = parseInt(comment.line, 10);
-  if (comment.oldLine !== undefined && comment.oldLine !== null) comment.oldLine = parseInt(comment.oldLine, 10);
-
-  // Helper: Find closest valid line
-  const findClosestLine = (target, validSet) => {
-    let closest = null;
-    let minDiff = Infinity;
-    for (const validLine of validSet) {
-      const diff = Math.abs(validLine - target);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closest = validLine;
-      }
-    }
-    // Snap if within reasonable distance (e.g., 50 lines - broad catch)
-    return minDiff <= 50 ? closest : null;
-  };
-
-  // 0. HANDLE MISSING LINE NUMBERS (Force Snap to First Change)
-  if (!comment.line && !comment.oldLine) {
-    console.warn(`⚠️ No line number provided for ${comment.filePath}. Attempting to snap to first available change.`);
-
-    // Prefer Added Line -> New Context Line -> Old Deleted Line
-    const firstAdded = addedLines.values().next().value;
-    const firstContext = contextNewLines.values().next().value;
-
-    if (firstAdded) {
-      comment.line = firstAdded;
-      comment.comment = `**(General File Feedback)** ${comment.comment}`;
-      console.log(`📍 Output snapped to first added line: ${firstAdded}`);
-    } else if (firstContext) {
-      comment.line = firstContext;
-      comment.comment = `**(General File Feedback)** ${comment.comment}`;
-      console.log(`📍 Output snapped to first context line: ${firstContext}`);
-    } else {
-      // Try old lines
-      const firstDeleted = deletedLines.values().next().value;
-      const firstOldContext = contextOldLines.values().next().value;
-
-      if (firstDeleted) {
-        comment.oldLine = firstDeleted;
-        comment.comment = `**(General File Feedback)** ${comment.comment}`;
-        console.log(`📍 Output snapped to first deleted line: ${firstDeleted}`);
-      } else if (firstOldContext) {
-        comment.oldLine = firstOldContext;
-        comment.comment = `**(General File Feedback)** ${comment.comment}`;
-        console.log(`📍 Output snapped to first (old) context line: ${firstOldContext}`);
-      } else {
-        console.error(`❌ No valid lines found in ${comment.filePath} to attach comment.`);
-        return comment; // Fallback to general
-      }
-    }
-  }
-
-  // 1. Smart exact association first
-  let targetFound = false;
-
-  // If AI provided 'line' (new line)
-  if (comment.line !== undefined) {
-    if (addedLines.has(comment.line) || contextNewLines.has(comment.line)) {
-      isValid = true;
-      targetFound = true;
-    } else if (deletedLines.has(comment.line)) {
-      // AI confused 'line' for a deleted line ('oldLine')
-      console.log(`Auto-correcting ${comment.filePath}: 'line' ${comment.line} -> 'oldLine'`);
-      comment.oldLine = comment.line;
-      delete comment.line;
-      isValid = true;
-      targetFound = true;
-    }
-  }
-
-  // If AI provided 'oldLine' (and we haven't already validated it above)
-  if (comment.oldLine !== undefined && !targetFound) {
-    if (deletedLines.has(comment.oldLine) || contextOldLines.has(comment.oldLine)) {
-      isValid = true;
-      targetFound = true;
-    } else if (addedLines.has(comment.oldLine)) {
-      // AI confused 'oldLine' for an added line ('line')
-      console.log(`Auto-correcting ${comment.filePath}: 'oldLine' ${comment.oldLine} -> 'line'`);
-      comment.line = comment.oldLine;
-      delete comment.oldLine;
-      isValid = true;
-      targetFound = true;
-    }
-  }
-
-  // 2. Aggressive snapping (ONLY if the exact line wasn't found in any sensible set)
-  if (!targetFound) {
-    if (comment.line) {
-      const validNewLines = new Set([...addedLines, ...contextNewLines]);
-      const snapped = findClosestLine(comment.line, validNewLines);
-      if (snapped) {
-        console.log(`📍 Snapping comment on ${comment.filePath}: Line ${comment.line} -> ${snapped}`);
-        comment.comment = `**(Ref: Line ${comment.line})** ${comment.comment}`;
-        comment.line = snapped;
-        isValid = true;
-      }
-    } else if (comment.oldLine) {
-      const validOldLines = new Set([...deletedLines, ...contextOldLines]);
-      const snapped = findClosestLine(comment.oldLine, validOldLines);
-      if (snapped) {
-        console.log(`📍 Snapping comment on ${comment.filePath}: OldLine ${comment.oldLine} -> ${snapped}`);
-        comment.comment = `**(Ref: OldLine ${comment.oldLine})** ${comment.comment}`;
-        comment.oldLine = snapped;
-        isValid = true;
-      }
-    }
-  }
-
-  if (!isValid) {
-    console.warn(`⚠️ Line validation failed for ${comment.filePath}:${comment.line || comment.oldLine}. Preserving as fallback comment.`);
-    return comment;
-  }
-
-  // Add file metadata for renamed/deleted files
-  if (enrichedDiff.isRenamed || enrichedDiff.isDeleted) {
-    comment.oldPath = enrichedDiff.oldFile;
-  }
-
-  return comment;
+/** Make sure every comment opens with the Issue section, without dropping findings. */
+function ensureIssueSection(text) {
+  const comment = String(text ?? "").trim();
+  return comment.includes("**Issue:**") ? comment : `**Issue:** ${comment}`;
 }
 
 /**
  * Generate inline review comments
+ *
+ * @returns {Promise<Object>} {
+ *   comments,      findings with the exact diff `row` they belong to
+ *   unplaced,      findings whose line could not be confirmed
+ *   failedChunks,  parts of the diff the AI could not review
+ *   totalChunks,
+ *   lastError
+ * }
  */
 export async function generateInlineReviews(
   model,
@@ -530,12 +260,12 @@ export async function generateInlineReviews(
     logger.info(`🧠 AI Prompt enriched with repository standards and connected files.`);
   }
 
-  const enrichedDiffs = buildEnrichedDiffs(diffs);
+  const files = diffs.map((diff) => ({ diff, rows: parseDiff(diff.diff) }));
   const rules = loadRules();
 
   // 1. Generate Global Context for the AI to understand the scope
-  const globalFileContext = enrichedDiffs
-    .map((d) => `- ${d.file} (${d.isNew ? "New" : d.isDeleted ? "Deleted" : "Modified"})`)
+  const globalFileContext = diffs
+    .map((d) => `- ${d.new_path} (${d.new_file ? "New" : d.deleted_file ? "Deleted" : "Modified"})`)
     .join("\n");
 
   const contextString = projectContext
@@ -653,7 +383,9 @@ ${globalFileContext}
 ## Example (IDEAL - all 3 sections):
 {
   "filePath": "src/auth/login.js",
-  "line": 42,
+  "lineId": "N42",
+  "code": "const result = await db.query(\\"SELECT * FROM users WHERE email = '\\" + userEmail + \\"'\\");",
+  "category": "security",
   "severity": "critical",
   "comment": "**Issue:** SQL injection vulnerability - user input concatenated directly into query string.\\n\\n**Risk:** Attacker can execute arbitrary SQL commands, dump database, or delete all data.\\n\\n**Fix:** Use parameterized queries:\\n\`\`\`javascript\\nconst result = await db.query(\\n  'SELECT * FROM users WHERE email = $1',\\n  [userEmail]\\n);\\n\`\`\`"
 }
@@ -661,7 +393,9 @@ ${globalFileContext}
 ## Example (ACCEPTABLE - Issue + Risk only):
 {
   "filePath": "src/utils/helper.js",
-  "line": 15,
+  "lineId": "N15",
+  "code": "function repeat(value, count) {",
+  "category": "bug",
   "severity": "high",
   "comment": "**Issue:** The \`count\` parameter is not validated before use.\\n\\n**Risk:** Passing negative or non-numeric values will cause runtime errors or unexpected behavior."
 }
@@ -679,7 +413,7 @@ If the **exact same issue** (e.g., same logic error, same naming violation, same
 - **STRICTLY AVOID DUPLICATES**: Only one comment per type of issue. If the same issue exists in multiple places, comment once and add: *"Note: Please check other parts of the PR as well, as this same issue may exist in multiple locations."*
 - Use double newlines (\\n\\n) between sections.
 - Comment ONLY on changed lines (added or deleted).
-- Reference actual line numbers from the diff.
+- Copy lineId and code exactly from the diff line you are commenting on.
 - Focus on correctness, security, and performance.
 
 ❌ DO NOT:
@@ -718,16 +452,14 @@ If the **exact same issue** (e.g., same logic error, same naming violation, same
 # CONTEXT
 
 You have access to:
-- **changes**: Array of added/deleted lines with line numbers and content
-- **contextLines**: Surrounding unchanged code for context
-- **file metadata**: Whether file is new, deleted, renamed, or binary
+- **Code diffs**: Every line starts with its ID. "N13 +" is an added line, "O13 -" is a deleted line, "N13" without a sign is unchanged code shown for context
 - **existingComments**: List of comments already posted on this MR
 
 Constraints:
-- Can only comment on lines in the "changes" array
-- For added lines: use "line" property (new file line number)
-- For deleted lines: use "oldLine" property (old file line number)
-- Cannot comment on binary files
+- "lineId" is the ID at the start of the line, for example "N13" or "O13"
+- "code" is the text of that one line, copied exactly, without the ID and the +/- sign
+- If the problem spans several lines, use the single line where it starts
+- A comment whose code does not match its line cannot be posted inline
 - Comments must match the JSON schema exactly
 - **DO NOT REPEAT** feedback found in "EXISTING COMMENTS" list (unless the issue is critical and strictly worse now).
   - If a similar comment exists on the same line, SKIP it.
@@ -741,9 +473,11 @@ ${JSON.stringify(existingComments || [], null, 2)}
 
 # OUTPUT FORMAT (STRICT REQUIREMENTS)
 
-Return a JSON array where EVERY comment object MUST have:
+Return a JSON object {"comments": [...]} where EVERY comment object MUST have:
 - filePath: string (exact path from diff)
-- line: integer (for added lines) OR oldLine: integer (for deleted lines)
+- lineId: string (line ID from the diff, e.g. "N13" or "O13")
+- code: string (exact text of that line)
+- category: "security" | "bug" | "error-handling" | "performance" | "maintainability"
 - severity: "critical" | "high" | "medium"
 - comment: string with REQUIRED Issue section and OPTIONAL Risk/Fix/Similar Issues sections:
   * **Issue:** [problem description] - MANDATORY
@@ -765,67 +499,76 @@ Example of ACCEPTABLE comment (Issue only when context is limited):
 Example of INVALID comment (will be rejected):
 "This code looks problematic" (missing Issue section)
 
-If zero actionable issues found, return empty array: []
+If zero actionable issues found, return {"comments": []}
 Focus on quality over quantity - one well-explained critical issue > ten vague comments.
 `;
 
   // Chunking logic to handle large MRs
   const MAX_CHARS_PER_CHUNK = 25000; // Smaller chunks = Deeper attention
-  const allComments = [];
-
-  // Helper to calculate size
-  const getDiffSize = (d) => JSON.stringify(d).length;
-
+  const chunks = [];
   let currentChunk = [];
   let currentSize = 0;
-  const chunks = [];
 
-  for (const diff of enrichedDiffs) {
-    const diffSize = getDiffSize(diff);
+  for (const { diff, rows } of files) {
+    if (rows.length === 0) continue; // Binary, pure rename or no diff text
+
+    const rendered = `### File: ${diff.new_path}\n${renderRows(rows)}`;
     // Keep files together in chunks
-    if (currentSize + diffSize > MAX_CHARS_PER_CHUNK && currentChunk.length > 0) {
+    if (currentSize + rendered.length > MAX_CHARS_PER_CHUNK && currentChunk.length > 0) {
       chunks.push(currentChunk);
       currentChunk = [];
       currentSize = 0;
     }
-    currentChunk.push(diff);
-    currentSize += diffSize;
+    currentChunk.push(rendered);
+    currentSize += rendered.length;
   }
   if (currentChunk.length > 0) chunks.push(currentChunk);
 
+  const findings = [];
+  let failedChunks = 0;
+  let lastError = null;
+
   for (const chunk of chunks) {
     try {
-      const result = await runAI(model, prompt + `\n\n## Code Diffs to Review (Current Chunk):\n${JSON.stringify(chunk, null, 2)}`, {
+      const result = await runAI(model, `${prompt}\n\n## Code Diffs to Review (Current Chunk):\n${chunk.join("\n\n")}`, {
         responseSchema: inlineReviewSchema,
         apiKey,
       });
 
-      if (Array.isArray(result)) {
-        for (const comment of result) {
-          if (validateCommentStructure(comment)) {
-            const validated = validateComment(comment, enrichedDiffs);
-            if (validated) {
-              allComments.push(validated);
-            }
-          }
-        }
+      const chunkComments = Array.isArray(result) ? result : result?.comments;
+      if (!Array.isArray(chunkComments)) {
+        throw new Error("AI response did not contain a comments array");
       }
+      findings.push(...chunkComments);
     } catch (error) {
+      failedChunks++;
+      lastError = error;
       logger.error("❌ Inline Review Chunk Failed:", error.message);
     }
   }
 
-  // Final deduplication (safety guard)
-  const uniqueComments = [];
+  const comments = [];
+  const unplaced = [];
   const seen = new Set();
 
-  for (const comment of allComments) {
-    const key = `${comment.filePath}:${comment.line || comment.oldLine}:${comment.comment.substring(0, 50)}`;
-    if (!seen.has(key)) {
-      uniqueComments.push(comment);
-      seen.add(key);
+  for (const finding of findings) {
+    if (!finding?.comment) continue;
+
+    const file = files.find(({ diff }) => diff.new_path === finding.filePath);
+    const row = file ? resolveAnchor(file.rows, finding) : null;
+    const comment = { ...finding, comment: ensureIssueSection(finding.comment) };
+
+    const key = `${finding.filePath}:${row?.id || "unplaced"}:${comment.comment}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (row) {
+      comments.push({ ...comment, code: row.text, row, diff: file.diff });
+    } else {
+      logger.warn(`📍 Line not confirmed for ${finding.filePath} (${finding.lineId}), adding to summary`);
+      unplaced.push(comment);
     }
   }
 
-  return uniqueComments;
+  return { comments, unplaced, failedChunks, totalChunks: chunks.length, lastError };
 }
