@@ -8,10 +8,12 @@ import {
   getMergeRequests,
   getMergeRequest,
   getProjectMembers,
+  getReviewRequests,
 } from "../controllers/gitlabController.js";
 
 const router = express.Router();
 
+router.get("/review-requests", requireAuth, getReviewRequests);
 router.get("/projects", requireAuth, getProjects);
 router.get("/projects/:projectId", requireAuth, validateIds, handleValidation, getProject);
 router.get("/projects/:projectId/members", requireAuth, validateIds, handleValidation, getProjectMembers);

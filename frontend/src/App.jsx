@@ -16,6 +16,7 @@ import { Button } from "./components/ui/Button";
 import { Loading } from "./components/ui/Spinner";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ModelsProvider, useModels } from "./context/ModelsContext";
+import { ReviewRequestsProvider } from "./context/ReviewRequestsContext";
 import { ToastProvider } from "./context/ToastContext";
 import { useAuth } from "./hooks/useAuth";
 import { paths } from "./utils/paths";
@@ -68,10 +69,10 @@ function Root() {
     return <LoginView loading={loading} error={error} gitlabUrls={gitlabUrls} onLogin={login} />;
 
   return (
-    <>
+    <ReviewRequestsProvider>
       <Outlet context={{ onLogout: handleLogout }} />
       <ScrollRestoration />
-    </>
+    </ReviewRequestsProvider>
   );
 }
 

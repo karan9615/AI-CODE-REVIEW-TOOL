@@ -54,7 +54,7 @@ export function ModelsProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ models, model, setModel, error, loadModels }),
+    () => ({ models, model, chosen: models.find((m) => m.value === model), setModel, error, loadModels }),
     [models, model, setModel, error, loadModels],
   );
 

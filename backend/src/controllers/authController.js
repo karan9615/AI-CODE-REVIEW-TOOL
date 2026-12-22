@@ -22,7 +22,7 @@ export const login = async (req, res) => {
 
   try {
     const { data: user } = await client({ token, url: gitlabUrl }).get("/user");
-    saveSession(req, { token, gitlabUrl, aiConfig: apiKey && provider ? { apiKey, provider } : null });
+    saveSession(req, { token, gitlabUrl, userId: user.id, aiConfig: apiKey && provider ? { apiKey, provider } : null });
     console.log(`Signed in: user ${user.id} on ${gitlabUrl}`);
     return res.json({
       success: true,
@@ -48,6 +48,7 @@ export const checkAuth = (req, res) => {
   res.json({
     authenticated: Boolean(session),
     gitlabUrl: session?.gitlabUrl || null,
+    userId: session?.userId || null,
     gitlabUrls: envConfig.gitlabUrls,
   });
 };

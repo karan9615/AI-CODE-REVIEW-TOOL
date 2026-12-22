@@ -13,10 +13,10 @@ export const useAuth = () => {
     setStatus("checking");
     setError(null);
     try {
-      const { authenticated, gitlabUrl, gitlabUrls: urls } = await api("/auth/check", {}, "GET");
+      const { authenticated, gitlabUrl, userId, gitlabUrls: urls } = await api("/auth/check", {}, "GET");
       // The backend is deployed separately: an older one only knows gitlab.com
       setGitlabUrls(urls || [GITLAB_COM]);
-      if (authenticated) openServer(gitlabUrl || GITLAB_COM);
+      if (authenticated) openServer(gitlabUrl || GITLAB_COM, userId);
       setStatus(authenticated ? "signedIn" : "signedOut");
     } catch (err) {
       // Not the same as signed out: asking for the token again would not help
@@ -52,8 +52,8 @@ export const useAuth = () => {
     setLoading(true);
     setError(null);
     try {
-      const { gitlabUrl } = await api("/auth/login", credentials);
-      openServer(gitlabUrl || GITLAB_COM);
+      const { gitlabUrl, user } = await api("/auth/login", credentials);
+      openServer(gitlabUrl || GITLAB_COM, user?.id);
       setStatus("signedIn");
     } catch (err) {
       setError(err.message);

@@ -7,7 +7,18 @@ import { clearStore, read, write } from "./store";
 export const GITLAB_COM = "https://gitlab.com";
 export const SERVER_KEY = "gitlab_url"; // In localStorage: the last server signed in to
 
-export const currentServer = () => read("server") || GITLAB_COM;
+const OWNER_KEY = "air-owner"; // In localStorage: whose saved work this is
+
+const fromStorage = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // Storage is blocked
+  }
+};
+
+// All tabs share one session, so a new tab starts on the same server
+export const currentServer = () => read("server") || fromStorage(SERVER_KEY) || GITLAB_COM;
 
 /** localStorage key for something kept per project. gitlab.com has no prefix, so older data still works. */
 export const projectKey = (name, projectId) => {
@@ -15,23 +26,20 @@ export const projectKey = (name, projectId) => {
   return `${name}_${server === GITLAB_COM ? "" : `${server}_`}${projectId}`;
 };
 
-/** Call when signed in. Drops unfinished work that belongs to another server. */
-export function openServer(url) {
-  if (url !== currentServer()) clearStore();
+/** Call when signed in. Drops unfinished work that belongs to another server or user. */
+export function openServer(url, userId) {
+  const owner = fromStorage(OWNER_KEY);
+  if (url !== currentServer() || (userId && owner && owner !== String(userId))) clearStore();
   write("server", url);
   try {
     localStorage.setItem(SERVER_KEY, url);
+    if (userId) localStorage.setItem(OWNER_KEY, userId);
   } catch {
     // Storage is blocked: the first server is offered next time
   }
 }
 
 export function lastServer(urls) {
-  try {
-    const saved = localStorage.getItem(SERVER_KEY);
-    if (urls.includes(saved)) return saved;
-  } catch {
-    // Storage is blocked
-  }
-  return urls[0];
+  const saved = fromStorage(SERVER_KEY);
+  return urls.includes(saved) ? saved : urls[0];
 }

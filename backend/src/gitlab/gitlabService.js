@@ -156,29 +156,13 @@ export const findMergeRequests = async (auth, projectId, { page = 1, search = ""
   };
 };
 
-/**
- * Get MRs assigned to the authenticated user across all projects
- * @param {Object} auth - { auth, url }, see gitlabClient.js
- * @returns {Promise<Array>} - Array of MR objects
- */
-export const getMyAssignedMRs = async (auth) => {
-  try {
-    const response = await client(auth).get("/merge_requests", {
-      params: {
-        scope: "assigned_to_me",
-        state: "opened",
-        per_page: 100,
-        order_by: "updated_at",
-        sort: "desc",
-      },
-    });
-
-    return response.data;
-  } catch (error) {
-    console.error("Failed to fetch assigned MRs:", error.message);
-    throw error;
-  }
+/** Open MRs, in every project, that have this user as a reviewer. The newest change comes first. */
+export const getReviewRequests = async (auth, userId) => {
+  const params = { scope: "all", state: "opened", reviewer_id: userId, order_by: "updated_at", per_page: 50 };
+  return (await client(auth).get("/merge_requests", { params })).data;
 };
+
+export const getCurrentUser = async (auth) => (await client(auth).get("/user")).data;
 
 /**
  * Create an inline comment (discussion) on a GitLab Merge Request

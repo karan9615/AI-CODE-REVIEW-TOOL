@@ -79,3 +79,13 @@ test("preflight requests do not use up the rate limit", async () => {
   assert.equal(before - Number(after.headers.get("ratelimit-remaining")), 1);
   assert.ok(after.headers.get("access-control-allow-origin"));
 });
+
+test("lists merge requests that wait for this user's review, with their project", async () => {
+  const mr = { id: 9, iid: 3, project_id: 5, title: "T", sha: "abc", draft: true, references: { full: "acme/team/app!3" }, author: { name: "A", email: "private@x" }, description: "long" };
+  gitlab = ({ url }) => ({ data: url === "/user" ? { id: 77 } : [mr] });
+  const { body } = await call("/review-requests");
+  const { params } = requests.at(-1);
+  assert.deepEqual([params.reviewer_id, params.state, params.scope], [77, "opened", "all"]);
+  assert.deepEqual(body[0].project, { id: 5, name: "app", path_with_namespace: "acme/team/app", ai_blocked: false });
+  assert.deepEqual([body[0].draft, body[0].sha, body[0].description, body[0].author.email], [true, "abc", undefined, undefined]);
+});

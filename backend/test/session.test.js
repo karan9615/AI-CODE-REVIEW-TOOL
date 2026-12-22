@@ -92,7 +92,7 @@ test("a user of another GitLab server stays on that server", async () => {
   await call("/projects/5/merge-requests/7", { cookie });
   assert.equal(requests[0].url, `${COMPANY}/api/v4/projects/5/merge_requests/7`);
   const check = (await call("/auth/check", { cookie })).body;
-  assert.deepEqual(check, { authenticated: true, gitlabUrl: COMPANY, gitlabUrls: ["https://gitlab.com", COMPANY] });
+  assert.deepEqual(check, { authenticated: true, gitlabUrl: COMPANY, userId: 1, gitlabUrls: ["https://gitlab.com", COMPANY] });
 });
 
 test("only configured servers are contacted", async () => {

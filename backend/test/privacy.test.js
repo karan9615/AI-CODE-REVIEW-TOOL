@@ -152,6 +152,17 @@ test("blocked projects cannot be sent, by ID or by path", async () => {
   assert.equal((await call("/projects/5")).body.ai_blocked, false);
 });
 
+test("review requests say which projects are blocked", async () => {
+  setup();
+  const adapter = axios.defaults.adapter;
+  const mr = (id, full) => ({ id, iid: 1, project_id: id, references: { full } });
+  axios.defaults.adapter = async (config) =>
+    config.url === "/merge_requests" ? { data: JSON.stringify([mr(1, "acme/secret/api!1"), mr(2, "me/app!1"), mr(99, "x/y!1")]), status: 200, headers: {}, config } : adapter(config);
+  const { body } = await call("/review-requests");
+  axios.defaults.adapter = adapter;
+  assert.deepEqual(body.map((item) => item.project.ai_blocked), [true, false, true]);
+});
+
 test("the block cannot be avoided with another way to write the ID", async () => {
   setup({ diffs: [diff("src/a.js", "x();")] });
   for (const id of ["099", "99 ", "acme%2Fsecret", "5/../99"]) assert.equal((await ask(id)).status, 400, id);

@@ -164,6 +164,16 @@ The backend must be able to reach the server. For a certificate from a private a
 `NODE_EXTRA_CA_CERTS`. Users cannot type an address of their own, because the backend would then send requests to any
 machine on its network.
 
+### Automatic reviews
+
+The projects page lists every open merge request that has you as a reviewer. Turn on **Review automatically when someone
+adds me as a reviewer**, and the app reviews them one after another and tells you when each is ready. Nothing is posted.
+
+- It checks every two minutes while the app is open in a tab, and right away when you return to it. The server keeps no
+  GitLab tokens, so nothing runs while the app is closed.
+- Only projects where you allowed AI are reviewed. Drafts are left alone, and so are new commits after a review.
+- Reviews are kept in the browser for up to 14 days, 40 at most, and removed when you sign out.
+
 ### What the AI company receives
 
 Before the first AI request in a project, the app says which company gets the code and whose API key is used, and asks
