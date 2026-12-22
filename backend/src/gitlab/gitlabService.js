@@ -26,6 +26,9 @@ export const getProjects = async (token, options = {}) => {
   };
 };
 
+export const getProject = async (token, projectId) =>
+  (await client(token).get(`/projects/${projectId}`)).data;
+
 export const getBranches = async (token, projectId, options = {}) => {
   const { page = 1, search = "" } = options;
   const params = {
@@ -100,6 +103,7 @@ export const getMergeRequests = async (token, projectId, options = {}) => {
     page = 1,
     perPage = 20,
     search = "",
+    iids,
     orderBy = "updated_at",
     sort = "desc",
   } = options;
@@ -116,6 +120,7 @@ export const getMergeRequests = async (token, projectId, options = {}) => {
           order_by: orderBy,
           sort,
           ...(search && { search }),
+          ...(iids && { iids }),
         },
       },
     );
@@ -128,6 +133,26 @@ export const getMergeRequests = async (token, projectId, options = {}) => {
     console.error("Failed to fetch merge requests:", error.message);
     throw error;
   }
+};
+
+/**
+ * Open MRs matching a search. GitLab searches titles and descriptions only,
+ * so "!42" looks up that MR by its number, and "42" does both.
+ */
+export const findMergeRequests = async (token, projectId, { page = 1, search = "" } = {}) => {
+  const [, exactOnly, number] = search.trim().match(/^(!?)(\d+)$/) || [];
+  if (!number) return getMergeRequests(token, projectId, { page, search: search.trim() });
+  if (exactOnly) return getMergeRequests(token, projectId, { iids: [number] });
+
+  const [byText, byNumber] = await Promise.all([
+    getMergeRequests(token, projectId, { page, search: number }),
+    Number(page) > 1 ? { data: [] } : getMergeRequests(token, projectId, { iids: [number] }),
+  ]);
+  const exact = byNumber.data;
+  return {
+    data: [...exact, ...byText.data.filter((mr) => !exact.some((e) => e.iid === mr.iid))],
+    pagination: byText.pagination,
+  };
 };
 
 /**

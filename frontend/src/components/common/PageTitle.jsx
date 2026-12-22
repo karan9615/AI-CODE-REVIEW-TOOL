@@ -1,17 +1,17 @@
 import React from "react";
 import { ArrowLeft, ArrowRight, GitBranch } from "lucide-react";
+import { Link } from "react-router-dom";
 
-export function PageTitle({ title, children, backLabel, onBack, actions }) {
+export function PageTitle({ title, children, backLabel, backTo, actions }) {
   return (
     <div className="mb-6">
-      {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          className="-ml-2 mb-3 flex h-8 items-center gap-1.5 rounded-lg px-2 font-medium text-muted hover:bg-sunken hover:text-ink"
+      {backTo && (
+        <Link
+          to={backTo}
+          className="-ml-2 mb-3 flex h-8 w-fit items-center gap-1.5 rounded-lg px-2 font-medium text-muted hover:bg-sunken hover:text-ink"
         >
           <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
-        </button>
+        </Link>
       )}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-3xl">

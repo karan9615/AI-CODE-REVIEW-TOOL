@@ -1,4 +1,4 @@
-import { body, validationResult } from "express-validator";
+import { body, param, validationResult } from "express-validator";
 
 const projectId = body("projectId").notEmpty().withMessage("Project ID is required");
 const mrIid = body("mrIid").notEmpty().withMessage("MR IID is required");
@@ -13,6 +13,14 @@ const title = (field) =>
     .withMessage("Title must be 1 to 255 characters");
 
 // Validation Rules
+export const validateProjectId = [projectId];
+
+/** IDs from the URL. They go into GitLab API paths, so only digits are allowed. */
+export const validateIds = [
+  param("projectId").isInt({ min: 1 }).withMessage("Invalid project ID"),
+  param("mrIid").optional().isInt({ min: 1 }).withMessage("Invalid merge request number"),
+];
+
 export const validateReview = [projectId, mrIid, model, projectContext];
 
 export const validateGenerateContent = [

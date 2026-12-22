@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { ExternalLink, FileCode2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { Alert } from "../common/Alert";
 import { Button } from "../ui/Button";
 import { FindingCard } from "./FindingCard";
 import { SEVERITIES } from "./Severity";
-import { isDone } from "../../utils/reviewDraft";
+import { isDone } from "../../utils/review";
+import { startTask, useTask } from "../../utils/tasks";
 import { postComments } from "../../utils/mrApi";
 import { plural } from "../../utils/text";
 
@@ -19,10 +21,17 @@ function groupByFile(findings) {
 }
 
 export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
-  const { review, selected, edits, results } = draft;
-  const [filter, setFilter] = useState("all");
-  const [posting, setPosting] = useState(false);
-  const [error, setError] = useState(null);
+  const { review, selected, edits, editing, results } = draft;
+  const [params, setParams] = useSearchParams();
+  const severity = params.get("severity");
+  const filter = review.findings.some((f) => f.severity === severity) ? severity : "all";
+  const setFilter = (id) =>
+    setParams(id === "all" ? {} : { severity: id }, { replace: true, preventScrollReset: true });
+
+  const postKey = `post:${project.id}:${mr.iid}`;
+  const postTask = useTask(postKey);
+  const posting = postTask.status === "running";
+  const error = postTask.error;
 
   const open = review.findings.filter((f) => !isDone(results[f.id]));
   const chosen = open.filter((f) => selected.includes(f.id));
@@ -45,30 +54,40 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     });
   };
 
-  const post = async () => {
-    setPosting(true);
-    setError(null);
-    try {
-      const response = await postComments(
-        project.id,
-        mr.iid,
-        chosen.map(({ id, filePath, lineId, code, category, comment }) => ({
-          id,
-          filePath,
-          lineId,
-          code,
-          category,
-          comment: edits[id] ?? comment,
-        })),
-      );
-      const next = { ...results };
-      for (const result of response.results) next[result.id] = result;
-      onChange({ results: next, selected: selected.filter((id) => !isDone(next[id])) });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setPosting(false);
-    }
+  const post = () => {
+    const comments = chosen.map(({ id, filePath, lineId, code, category, comment }) => ({
+      id,
+      filePath,
+      lineId,
+      code,
+      category,
+      comment: edits[id] ?? comment,
+    }));
+    startTask(
+      postKey,
+      () => postComments(project.id, mr.iid, comments),
+      (response) => {
+        const next = { ...results };
+        for (const result of response.results) next[result.id] = result;
+        onChange({ results: next, selected: selected.filter((id) => !isDone(next[id])) });
+      },
+    );
+  };
+
+  const setEditing = (id, text) => {
+    const next = { ...editing };
+    if (text === null) delete next[id];
+    else next[id] = text;
+    onChange({ editing: next });
+  };
+
+  const saveEdit = (id, text) => {
+    const { [id]: _closed, ...stillEditing } = editing;
+    onChange({
+      edits: { ...edits, [id]: text },
+      editing: stillEditing,
+      selected: [...new Set([...selected, id])],
+    });
   };
 
   const openInGitLab = (className) => (
@@ -221,12 +240,9 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
                     result={results[finding.id]}
                     disabled={posting}
                     onToggle={() => toggle(finding.id)}
-                    onEdit={(text) =>
-                      onChange({
-                        edits: { ...edits, [finding.id]: text },
-                        selected: [...new Set([...selected, finding.id])],
-                      })
-                    }
+                    draft={editing[finding.id] ?? null}
+                    setDraft={(text) => setEditing(finding.id, text)}
+                    onEdit={(text) => saveEdit(finding.id, text)}
                   />
                 ))}
               </ul>

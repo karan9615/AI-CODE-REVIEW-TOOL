@@ -4,10 +4,8 @@ import { Button } from "../ui/Button";
 
 const MAX_TITLE = 255;
 
-/** Edit a title and description before they are saved to GitLab. */
-export function ContentEditor({ initial, current, submitLabel, onSubmit, secondaryAction }) {
-  const [title, setTitle] = useState(initial.title);
-  const [description, setDescription] = useState(initial.description);
+/** Edit a title and description before they are saved. `content` is { title, description }. */
+export function ContentEditor({ content, onChange, current, submitLabel, onSubmit, secondaryAction }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const titleId = useId();
@@ -18,7 +16,7 @@ export function ContentEditor({ initial, current, submitLabel, onSubmit, seconda
     setSaving(true);
     setError(null);
     try {
-      await onSubmit({ title: title.trim(), description });
+      await onSubmit({ title: content.title.trim(), description: content.description });
     } catch (err) {
       setError(err.message);
       setSaving(false);
@@ -35,9 +33,9 @@ export function ContentEditor({ initial, current, submitLabel, onSubmit, seconda
           <input
             id={titleId}
             className="field text-[15px] font-medium"
-            value={title}
+            value={content.title}
             maxLength={MAX_TITLE}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => onChange({ title: e.target.value })}
             required
           />
         </div>
@@ -49,8 +47,8 @@ export function ContentEditor({ initial, current, submitLabel, onSubmit, seconda
             id={descriptionId}
             rows={16}
             className="field font-mono text-[13px] leading-6"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            value={content.description}
+            onChange={(e) => onChange({ description: e.target.value })}
           />
         </div>
 
@@ -68,7 +66,7 @@ export function ContentEditor({ initial, current, submitLabel, onSubmit, seconda
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-b-xl border-t border-line bg-sunken/50 px-5 py-4 sm:px-6">
-        <Button type="submit" isLoading={saving} disabled={!title.trim()}>
+        <Button type="submit" isLoading={saving} disabled={!content.title.trim()}>
           {submitLabel}
         </Button>
         {secondaryAction}

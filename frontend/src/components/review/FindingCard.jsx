@@ -1,10 +1,10 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useId, useMemo } from "react";
 import { CheckCircle2, PenLine, TriangleAlert } from "lucide-react";
 import { Button } from "../ui/Button";
 import { CodeSnippet } from "./CodeSnippet";
 import { CommentText, Inline, parseComment } from "./CommentText";
 import { SeverityBadge } from "./Severity";
-import { isDone } from "../../utils/reviewDraft";
+import { isDone } from "../../utils/review";
 
 const DONE_TEXT = {
   inline: "Posted on this line",
@@ -12,16 +12,11 @@ const DONE_TEXT = {
   duplicate: "Already on this merge request",
 };
 
-export function FindingCard({ finding, text, selected, result, disabled, onToggle, onEdit }) {
-  const [draft, setDraft] = useState(null); // Text being edited, or null
+/** `draft` is the text in the open editor, or null when it is closed. */
+export function FindingCard({ finding, text, draft, setDraft, selected, result, disabled, onToggle, onEdit }) {
   const editorId = useId();
   const done = isDone(result);
   const { headline, parts } = useMemo(() => parseComment(text), [text]);
-
-  const save = () => {
-    onEdit(draft.trim());
-    setDraft(null);
-  };
 
   return (
     <li
@@ -83,7 +78,7 @@ export function FindingCard({ finding, text, selected, result, disabled, onToggl
               onChange={(e) => setDraft(e.target.value)}
             />
             <div className="mt-3 flex gap-2">
-              <Button size="sm" onClick={save} disabled={!draft.trim()}>
+              <Button size="sm" onClick={() => onEdit(draft.trim())} disabled={!draft.trim()}>
                 Save edit
               </Button>
               <Button size="sm" variant="quiet" onClick={() => setDraft(null)}>

@@ -1,73 +1,90 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect } from "react";
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration } from "react-router-dom";
+import { Alert } from "./components/common/Alert";
+import { ErrorBoundary, RouteError } from "./components/common/ErrorBoundary";
 import { LoginView } from "./components/auth/LoginView";
-import { ProjectSelector } from "./components/projects/ProjectSelector";
-import { MainApp } from "./components/layout/MainApp";
-import { ErrorBoundary } from "./components/common/ErrorBoundary";
+import { ProjectLayout } from "./components/projects/ProjectLayout";
+import { ProjectList } from "./components/projects/ProjectList";
+import { CreateBranches } from "./components/mergeRequests/CreateBranches";
+import { CreateContent } from "./components/mergeRequests/CreateContent";
+import { MRList } from "./components/mergeRequests/MRList";
+import { withMR } from "./components/mergeRequests/withMR";
+import { RewriteSession } from "./components/mergeRequests/RewriteSession";
+import { ReviewSession } from "./components/review/ReviewSession";
+import { Button } from "./components/ui/Button";
 import { Loading } from "./components/ui/Spinner";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ModelsProvider, useModels } from "./context/ModelsContext";
 import { ToastProvider } from "./context/ToastContext";
 import { useAuth } from "./hooks/useAuth";
-import { useProjects } from "./hooks/useProjects";
+import { paths } from "./utils/paths";
+import { clearStore } from "./utils/store";
 
-function AppContent() {
-  const { isAuthenticated, checking, loading, error, login, logout } = useAuth();
+/** Signs the user in first, then shows whatever screen the URL asks for. */
+function Root() {
+  const { status, loading, error, check, login, logout } = useAuth();
   const { loadModels } = useModels();
-  const [project, setProject] = useState(null);
-  const [view, setView] = useState("review");
 
   const handleLogout = useCallback(async () => {
     await logout();
-    try {
-      sessionStorage.clear(); // Unposted reviews contain source code
-    } catch {
-      // Nothing was stored
-    }
-    window.location.href = "/";
+    clearStore();
+    window.location.replace("/");
   }, [logout]);
 
-  const projects = useProjects(isAuthenticated, handleLogout);
-
   useEffect(() => {
-    if (isAuthenticated) loadModels();
-  }, [isAuthenticated, loadModels]);
+    if (status === "signedIn") loadModels();
+  }, [status, loadModels]);
 
-  if (checking) {
+  if (status === "checking") return <Loading>Checking your session</Loading>;
+
+  if (status === "offline") {
     return (
-      <main className="mx-auto max-w-5xl px-6">
-        <Loading>Checking your session</Loading>
+      <main className="mx-auto max-w-lg px-6 py-24">
+        <Alert
+          action={
+            <Button variant="secondary" size="sm" onClick={check}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
       </main>
     );
   }
 
-  if (!isAuthenticated) return <LoginView loading={loading} error={error} onLogin={login} />;
-
-  if (!project) {
-    return (
-      <ProjectSelector
-        projects={projects.projects}
-        loading={projects.loading}
-        error={projects.error}
-        hasMore={projects.hasMore}
-        onSearch={projects.handleSearch}
-        onLoadMore={projects.handleLoadMore}
-        setProject={setProject}
-        logout={handleLogout}
-      />
-    );
-  }
+  if (status === "signedOut") return <LoginView loading={loading} error={error} onLogin={login} />;
 
   return (
-    <MainApp
-      key={project.id}
-      project={project}
-      view={view}
-      setView={setView}
-      onBack={() => setProject(null)}
-      logout={handleLogout}
-    />
+    <>
+      <Outlet context={{ onLogout: handleLogout }} />
+      <ScrollRestoration />
+    </>
   );
 }
+
+const router = createBrowserRouter([
+  {
+    element: <Root />,
+    errorElement: <RouteError />,
+    children: [
+      { path: "/projects", element: <ProjectList /> },
+      {
+        path: "/projects/:projectId",
+        element: <ProjectLayout />,
+        children: [
+          { index: true, element: <Navigate to="merge-requests" replace /> },
+          { path: "merge-requests", element: <MRList /> },
+          { path: "merge-requests/:mrIid/review", Component: withMR(ReviewSession) },
+          { path: "merge-requests/:mrIid/description", Component: withMR(RewriteSession) },
+          { path: "new", element: <CreateBranches /> },
+          { path: "new/description", element: <CreateContent /> },
+        ],
+      },
+      { path: "*", element: <Navigate to={paths.projects} replace /> },
+    ],
+  },
+]);
 
 export default function App() {
   return (
@@ -75,7 +92,7 @@ export default function App() {
       <ThemeProvider>
         <ToastProvider>
           <ModelsProvider>
-            <AppContent />
+            <RouterProvider router={router} />
           </ModelsProvider>
         </ToastProvider>
       </ThemeProvider>

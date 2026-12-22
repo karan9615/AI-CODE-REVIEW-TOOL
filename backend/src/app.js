@@ -46,16 +46,6 @@ app.use(
   })
 );
 
-// Rate Limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: "Too many requests, please try again later." },
-});
-app.use("/api", limiter);
-
 // Helper to normalize URLs (remove trailing slash)
 const normalizeUrl = (url) => (url ? url.replace(/\/$/, "") : "");
 
@@ -93,6 +83,23 @@ app.use(
 );
 
 // Body Parser with limits
+// Rate limiting. Runs after CORS, so that preflight requests are not counted
+// and the browser can read the error when the limit is reached.
+const limit = (max, error) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes, per IP
+    limit: max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error },
+  });
+app.use("/api", limit(1500, "Too many requests. Wait a few minutes and try again."));
+// AI calls cost money, so they get their own, much lower limit
+app.use(
+  ["/api/review-mr", "/api/generate-content"],
+  limit(60, "Too many AI requests. Wait a few minutes and try again."),
+);
+
 // Large enough for project context and a full set of edited review comments
 app.use(express.json({ limit: "500kb" }));
 
