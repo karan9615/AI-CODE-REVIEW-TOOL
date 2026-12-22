@@ -5,7 +5,7 @@ import { Alert } from "../common/Alert";
 import { Button } from "../ui/Button";
 import { FindingCard } from "./FindingCard";
 import { SEVERITIES } from "./Severity";
-import { isDone } from "../../utils/review";
+import { chosenFix, fixKey, isDone } from "../../utils/review";
 import { startTask, useTask } from "../../utils/tasks";
 import { postComments } from "../../utils/mrApi";
 import { plural } from "../../utils/text";
@@ -21,7 +21,7 @@ function groupByFile(findings) {
 }
 
 export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
-  const { review, selected, edits, editing, results } = draft;
+  const { review, selected, edits, editing, results, noFix = [] } = draft;
   const [params, setParams] = useSearchParams();
   const severity = params.get("severity");
   const filter = review.findings.some((f) => f.severity === severity) ? severity : "all";
@@ -55,13 +55,14 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
   };
 
   const post = () => {
-    const comments = chosen.map(({ id, filePath, lineId, code, category, comment }) => ({
-      id,
-      filePath,
-      lineId,
-      code,
-      category,
-      comment: edits[id] ?? comment,
+    const comments = chosen.map((finding) => ({
+      id: finding.id,
+      filePath: finding.filePath,
+      lineId: finding.lineId,
+      code: finding.code,
+      category: finding.category,
+      comment: edits[finding.id] ?? finding.comment,
+      fix: chosenFix(finding, draft),
     }));
     startTask(
       postKey,
@@ -74,21 +75,26 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     );
   };
 
-  const setEditing = (id, text) => {
-    const next = { ...editing };
-    if (text === null) delete next[id];
-    else next[id] = text;
-    onChange({ editing: next });
+  const closeEditor = (id) => {
+    const { [id]: _text, [fixKey(id)]: _fix, ...others } = editing;
+    return others;
   };
 
-  const saveEdit = (id, text) => {
-    const { [id]: _closed, ...stillEditing } = editing;
+  const setEditing = (id, text, fix) =>
     onChange({
-      edits: { ...edits, [id]: text },
-      editing: stillEditing,
+      editing:
+        text === null ? closeEditor(id) : { ...editing, [id]: text, ...(fix !== undefined && { [fixKey(id)]: fix }) },
+    });
+
+  const saveEdit = (id, text, fix) =>
+    onChange({
+      edits: { ...edits, [id]: text, ...(fix !== undefined && { [fixKey(id)]: fix }) },
+      editing: closeEditor(id),
       selected: [...new Set([...selected, id])],
     });
-  };
+
+  const toggleFix = (id) =>
+    onChange({ noFix: noFix.includes(id) ? noFix.filter((other) => other !== id) : [...noFix, id] });
 
   const openInGitLab = (className) => (
     <Button variant="secondary" icon={ExternalLink} href={mr.web_url} className={className}>
@@ -241,8 +247,13 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
                     disabled={posting}
                     onToggle={() => toggle(finding.id)}
                     draft={editing[finding.id] ?? null}
-                    setDraft={(text) => setEditing(finding.id, text)}
-                    onEdit={(text) => saveEdit(finding.id, text)}
+                    setDraft={(text, fix) => setEditing(finding.id, text, fix)}
+                    fixCode={edits[fixKey(finding.id)] ?? finding.fix?.replacement}
+                    fixDraft={editing[fixKey(finding.id)] ?? edits[fixKey(finding.id)] ?? finding.fix?.replacement}
+                    setFixDraft={(fix) => setEditing(finding.id, editing[finding.id], fix)}
+                    fixIncluded={!noFix.includes(finding.id)}
+                    onToggleFix={() => toggleFix(finding.id)}
+                    onEdit={(text, fix) => saveEdit(finding.id, text, fix)}
                   />
                 ))}
               </ul>

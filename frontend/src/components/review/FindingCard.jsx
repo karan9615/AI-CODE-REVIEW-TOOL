@@ -4,6 +4,7 @@ import { Button } from "../ui/Button";
 import { CodeSnippet } from "./CodeSnippet";
 import { CommentText, Inline, parseComment } from "./CommentText";
 import { SeverityBadge } from "./Severity";
+import { SuggestedFix } from "./SuggestedFix";
 import { isDone } from "../../utils/review";
 
 const DONE_TEXT = {
@@ -12,8 +13,31 @@ const DONE_TEXT = {
   duplicate: "Already on this merge request",
 };
 
-/** `draft` is the text in the open editor, or null when it is closed. */
-export function FindingCard({ finding, text, draft, setDraft, selected, result, disabled, onToggle, onEdit }) {
+const lineRange = ({ original, startLine }) => {
+  const count = original.split("\n").length;
+  return count === 1 ? `line ${startLine}` : `lines ${startLine} to ${startLine + count - 1}`;
+};
+
+/**
+ * `draft` is the text in the open editor, or null when it is closed. `fixCode`
+ * is the code of the one-click fix, and `fixDraft` the same in the open editor.
+ */
+export function FindingCard({
+  finding,
+  text,
+  draft,
+  setDraft,
+  fixCode,
+  fixDraft,
+  setFixDraft,
+  fixIncluded,
+  onToggleFix,
+  selected,
+  result,
+  disabled,
+  onToggle,
+  onEdit,
+}) {
   const editorId = useId();
   const done = isDone(result);
   const { headline, parts } = useMemo(() => parseComment(text), [text]);
@@ -77,8 +101,28 @@ export function FindingCard({ finding, text, draft, setDraft, selected, result, 
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
+            {finding.fix && (
+              <div className="mt-4">
+                <label htmlFor={`${editorId}-fix`} className="label">
+                  Edit the code of the one-click fix
+                </label>
+                <textarea
+                  id={`${editorId}-fix`}
+                  aria-describedby={`${editorId}-fix-hint`}
+                  rows={Math.min(16, Math.max(3, fixDraft.split("\n").length + 1))}
+                  spellCheck={false}
+                  wrap="off"
+                  className="field font-mono text-[13px] leading-5"
+                  value={fixDraft}
+                  onChange={(e) => setFixDraft(e.target.value)}
+                />
+                <p id={`${editorId}-fix-hint`} className="hint">
+                  Replaces {lineRange(finding.fix)} exactly as written, including the spaces at the start of each line.
+                </p>
+              </div>
+            )}
             <div className="mt-3 flex gap-2">
-              <Button size="sm" onClick={() => onEdit(draft.trim())} disabled={!draft.trim()}>
+              <Button size="sm" onClick={() => onEdit(draft.trim(), fixDraft)} disabled={!draft.trim()}>
                 Save edit
               </Button>
               <Button size="sm" variant="quiet" onClick={() => setDraft(null)}>
@@ -86,6 +130,16 @@ export function FindingCard({ finding, text, draft, setDraft, selected, result, 
               </Button>
             </div>
           </div>
+        )}
+
+        {draft === null && finding.fix && (!done || result.fix) && (
+          <SuggestedFix
+            fix={finding.fix}
+            replacement={fixCode}
+            included={fixIncluded}
+            disabled={disabled}
+            onToggle={done ? null : onToggleFix}
+          />
         )}
 
         {result?.result === "failed" && (
@@ -101,7 +155,9 @@ export function FindingCard({ finding, text, draft, setDraft, selected, result, 
         >
           {done ? (
             <p className="flex items-center gap-2 font-medium text-ok">
-              <CheckCircle2 size={18} aria-hidden="true" /> {DONE_TEXT[result.result]}
+              <CheckCircle2 size={18} aria-hidden="true" className="shrink-0" /> {DONE_TEXT[result.result]}
+              {result.fix === "suggestion" && ", with a one-click fix"}
+              {result.fix === "text" && ". GitLab cannot apply the fix here, so its code is in the comment"}
             </p>
           ) : (
             <>
@@ -109,7 +165,13 @@ export function FindingCard({ finding, text, draft, setDraft, selected, result, 
                 <input type="checkbox" className="check" checked={selected} disabled={disabled} onChange={onToggle} />
                 Post this comment
               </label>
-              <Button size="sm" variant="quiet" icon={PenLine} disabled={disabled} onClick={() => setDraft(text)}>
+              <Button
+                size="sm"
+                variant="quiet"
+                icon={PenLine}
+                disabled={disabled}
+                onClick={() => setDraft(text, fixCode)}
+              >
                 Edit
               </Button>
             </>

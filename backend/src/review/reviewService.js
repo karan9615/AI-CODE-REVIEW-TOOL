@@ -3,6 +3,7 @@ import path from "path";
 import { runAI } from "../ai/aiRouter.js";
 import { mrContentSchema, inlineReviewSchema } from "./reviewSchemas.js";
 import { parseDiff, renderRows, resolveAnchor } from "./lineMapper.js";
+import { cleanFix, resolveFix } from "./suggestedFix.js";
 import logger from "../utils/logger.js";
 
 // Cache rules to avoid repeated file reads
@@ -207,9 +208,15 @@ export function formatDescriptionToMarkdown(data) {
   return markdown.trim() || JSON.stringify(d, null, 2);
 }
 
-/** Make sure every comment opens with the Issue section, without dropping findings. */
+/**
+ * Make sure every comment opens with the Issue section, without dropping
+ * findings. A suggestion block written into the text would be applicable in
+ * GitLab without any check, so it becomes a normal code block.
+ */
 function ensureIssueSection(text) {
-  const comment = String(text ?? "").trim();
+  const comment = String(text ?? "")
+    .replace(/(`{3,}|~{3,})\s*suggestion[^\n]*/g, "$1")
+    .trim();
   return comment.includes("**Issue:**") ? comment : `**Issue:** ${comment}`;
 }
 
@@ -387,7 +394,11 @@ ${globalFileContext}
   "code": "const result = await db.query(\\"SELECT * FROM users WHERE email = '\\" + userEmail + \\"'\\");",
   "category": "security",
   "severity": "critical",
-  "comment": "**Issue:** SQL injection vulnerability - user input concatenated directly into query string.\\n\\n**Risk:** Attacker can execute arbitrary SQL commands, dump database, or delete all data.\\n\\n**Fix:** Use parameterized queries:\\n\`\`\`javascript\\nconst result = await db.query(\\n  'SELECT * FROM users WHERE email = $1',\\n  [userEmail]\\n);\\n\`\`\`"
+  "comment": "**Issue:** SQL injection vulnerability - user input concatenated directly into query string.\\n\\n**Risk:** Attacker can execute arbitrary SQL commands, dump database, or delete all data.\\n\\n**Fix:** Use a parameterized query.",
+  "fix": {
+    "original": "  const result = await db.query(\\"SELECT * FROM users WHERE email = '\\" + userEmail + \\"'\\");",
+    "replacement": "  const result = await db.query('SELECT * FROM users WHERE email = $1', [userEmail]);"
+  }
 }
 
 ## Example (ACCEPTABLE - Issue + Risk only):
@@ -397,8 +408,17 @@ ${globalFileContext}
   "code": "function repeat(value, count) {",
   "category": "bug",
   "severity": "high",
-  "comment": "**Issue:** The \`count\` parameter is not validated before use.\\n\\n**Risk:** Passing negative or non-numeric values will cause runtime errors or unexpected behavior."
+  "comment": "**Issue:** The \`count\` parameter is not validated before use.\\n\\n**Risk:** Passing negative or non-numeric values will cause runtime errors or unexpected behavior.",
+  "fix": null
 }
+
+## The "fix" field
+The developer can apply "fix" with one click, which commits it without further editing. Give one only when you are sure it is complete and correct on its own. Otherwise use null, and describe the solution in the Fix section.
+- "original": the complete current lines to replace, copied exactly from the diff with their indentation, without the IDs and the +/- signs. They must be consecutive lines (added or unchanged) and include the commented line
+- "replacement": the complete new code for exactly those lines, with the same indentation. Use "" to remove them
+- Never shorten code with "..." or a comment such as "// rest of the code"
+- Use null when the fix also needs changes elsewhere, such as a new import or another file, or when the comment is on a deleted line
+- When you give a fix, do not repeat its code in the comment
 
 ## Duplicate Prevention:
 If the **exact same issue** (e.g., same logic error, same naming violation, same security flaw) occurs multiple times across different lines or files in this PR:
@@ -479,6 +499,7 @@ Return a JSON object {"comments": [...]} where EVERY comment object MUST have:
 - code: string (exact text of that line)
 - category: "security" | "bug" | "error-handling" | "performance" | "maintainability"
 - severity: "critical" | "high" | "medium"
+- fix: {"original": string, "replacement": string} or null (see "The fix field")
 - comment: string with REQUIRED Issue section and OPTIONAL Risk/Fix/Similar Issues sections:
   * **Issue:** [problem description] - MANDATORY
   * **Risk:** [impact if not fixed] - OPTIONAL (include when clear)
@@ -563,7 +584,8 @@ Focus on quality over quantity - one well-explained critical issue > ten vague c
     seen.add(key);
 
     if (row) {
-      comments.push({ ...comment, code: row.text, row, rows: file.rows });
+      const fix = resolveFix(file.rows, row, cleanFix(finding.fix));
+      comments.push({ ...comment, code: row.text, row, rows: file.rows, fix });
     } else {
       logger.warn(`📍 Line not confirmed for ${finding.filePath} (${finding.lineId}), adding to summary`);
       unplaced.push(comment);

@@ -41,6 +41,9 @@ export const validateComments = [
   body("comments.*.filePath").isString().notEmpty(),
   body("comments.*.comment").isString().trim().notEmpty().withMessage("A comment cannot be empty"),
   body(["comments.*.lineId", "comments.*.code", "comments.*.category"]).optional().isString(),
+  body("comments.*.fix")
+    .optional({ values: "null" })
+    .custom((fix) => typeof fix.original === "string" && typeof fix.replacement === "string"),
 ];
 
 export const validateUpdateContent = [projectId, mrIid, title("title"), body("description").isString()];

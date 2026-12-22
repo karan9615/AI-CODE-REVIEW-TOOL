@@ -5,12 +5,12 @@ const GUTTER = { added: "bg-added-gutter", deleted: "bg-deleted-gutter", context
 const SIGN = { added: "+", deleted: "-", context: "" };
 
 /** A few diff lines, with the commented line marked in the gutter. */
-export function CodeSnippet({ rows }) {
+export function CodeSnippet({ rows, label = "Code this comment is about" }) {
   return (
     <div
       tabIndex={0}
       role="group"
-      aria-label="Code this comment is about"
+      aria-label={label}
       className="overflow-x-auto rounded-lg border border-line font-mono text-[13px] leading-6"
     >
       <table className="w-full border-collapse">
