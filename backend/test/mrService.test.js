@@ -187,3 +187,38 @@ test("no Gemini model that Google has shut down is offered", () => {
   const google = getAvailableModels().filter((m) => m.provider === "google").map((m) => m.config.model);
   assert.equal(google.some((m) => /gemini-(1\.5|2\.0)|3\.1-flash-lite-preview/.test(m)), false);
 });
+
+const FIX = { original: "  const name = u.name.trim();", replacement: "  const name = u.name?.trim();" };
+
+test("a verified fix is offered and posted as a suggestion", async () => {
+  fakeApis({ review: () => ({ comments: [finding({ fix: FIX }), finding({ comment: "**Issue:** Other.", fix: { ...FIX, original: "nope" } })] }) });
+  const { findings } = await review();
+  assert.deepEqual(findings[0].fix, { ...FIX, startLine: 11 });
+  assert.equal(findings[1].fix, null);
+
+  const writes = fakeApis({ review: () => null });
+  const { results } = await post([findings[0]]);
+  assert.equal(results[0].fix, "suggestion");
+  assert.ok(inline(writes)[0].body.body.includes("\n\n```suggestion:-0+0\n  const name = u.name?.trim();\n```\n\n<!--"));
+});
+
+test("a fix for code that changed since the review is posted as plain text", async () => {
+  const changed = [{ old_path: "src/a.js", new_path: "src/a.js", diff: DIFF.replace("return name;", "return name || '';") }];
+  const fix = { original: `${FIX.original}\n  return name;`, replacement: "  return u.name?.trim();" };
+  const writes = fakeApis({ review: () => null, diffs: changed });
+  assert.equal((await post([finding({ id: "1", fix })])).results[0].fix, "text");
+  assert.doesNotMatch(inline(writes)[0].body.body, /suggestion:/);
+  assert.match(inline(writes)[0].body.body, /return u\.name\?\.trim\(\);/);
+});
+
+test("a fix is never applicable from a general comment", async () => {
+  const writes = fakeApis({ review: () => null, reject: ["/discussions"] });
+  const { results } = await post([finding({ id: "1", fix: FIX })]);
+  assert.deepEqual(results[0], { id: "1", result: "general", fix: "text" });
+  assert.doesNotMatch(notes(writes)[0], /suggestion:/);
+});
+
+test("a suggestion hidden in the AI's text loses its button", async () => {
+  fakeApis({ review: () => ({ comments: [finding({ comment: "**Issue:** x\n\n```suggestion:-0+0\nevil();\n```" })] }) });
+  assert.doesNotMatch((await review()).findings[0].comment, /suggestion/);
+});

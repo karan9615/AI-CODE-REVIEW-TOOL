@@ -6,6 +6,7 @@ import {
 } from "../review/reviewService.js";
 import { parseDiff, resolveAnchor, snippetAround, toPosition } from "../review/lineMapper.js";
 import { commentKey, withMarker, findMarkers } from "../review/commentMarker.js";
+import { resolveFix, toPlainFix, toSuggestion } from "../review/suggestedFix.js";
 import jiraDiscovery from "./jiraDiscovery.js";
 import { repoDiscovery } from "./repoDiscovery.js";
 import logger from "../utils/logger.js";
@@ -88,9 +89,10 @@ export const mrService = {
    * current diff, so a push after the review cannot shift a comment onto
    * unrelated code.
    *
-   * @param {Array} comments - [{id, filePath, lineId, code, category, comment}]
-   * @returns {Promise<Object>} {results: [{id, result, error?}]} where result
-   *   is "inline", "general" (no line), "duplicate" or "failed"
+   * @param {Array} comments - [{id, filePath, lineId, code, category, comment, fix?}]
+   * @returns {Promise<Object>} {results: [{id, result, fix?, error?}]} where result
+   *   is "inline", "general" (no line), "duplicate" or "failed", and fix is
+   *   "suggestion" (can be applied in GitLab) or "text" (the code has changed)
    */
   async postComments(auth, projectId, mrIid, comments) {
     const { shas, diffs } = await this._loadOpenMR(auth, projectId, mrIid);
@@ -106,23 +108,26 @@ export const mrService = {
 
         const file = files.find(({ diff }) => diff.new_path === comment.filePath);
         const row = file ? resolveAnchor(file.rows, comment) : null;
+        const withPlainFix = comment.fix ? `${comment.comment}\n\n${toPlainFix(comment.fix)}` : comment.comment;
 
         if (row) {
+          const fix = resolveFix(file.rows, row, comment.fix);
+          const body = fix ? `${comment.comment}\n\n${toSuggestion(fix)}` : withPlainFix;
           try {
             await gl.createInlineComment(auth, projectId, mrIid, {
-              body: withMarker(comment.comment, key),
+              body: withMarker(body, key),
               position: toPosition(row, shas, file.diff),
             });
-            return { id: comment.id, result: "inline" };
+            return { id: comment.id, result: "inline", ...(comment.fix && { fix: fix ? "suggestion" : "text" }) };
           } catch (err) {
             logger.warn(`Inline comment on ${comment.filePath} rejected: ${err.message}`);
           }
         }
 
         try {
-          const body = `**File:** \`${comment.filePath}\`\n\n${comment.comment}`;
+          const body = `**File:** \`${comment.filePath}\`\n\n${withPlainFix}`;
           await gl.comment(auth, projectId, mrIid, withMarker(body, key));
-          return { id: comment.id, result: "general" };
+          return { id: comment.id, result: "general", ...(comment.fix && { fix: "text" }) };
         } catch (err) {
           logger.error(`Failed to post comment on ${comment.filePath}: ${err.message}`);
           return { id: comment.id, result: "failed", error: gl.errorMessage(err) };
@@ -279,5 +284,8 @@ function toFinding(comment, index) {
     comment: comment.comment,
     confirmed: Boolean(comment.row),
     snippet: comment.row ? snippetAround(comment.rows, comment.row) : [],
+    fix: comment.fix
+      ? { original: comment.fix.original, replacement: comment.fix.replacement, startLine: comment.fix.startLine }
+      : null,
   };
 }

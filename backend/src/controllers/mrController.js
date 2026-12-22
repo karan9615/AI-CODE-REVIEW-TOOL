@@ -31,7 +31,7 @@ export const reviewMR = handle("MR review", (req) => {
 
 /**
  * POST /api/post-comments
- * Body: { projectId, mrIid, comments: [{ id, filePath, lineId, code, category, comment }] }
+ * Body: { projectId, mrIid, comments: [{ id, filePath, lineId, code, category, comment, fix? }] }
  */
 export const postComments = handle("Posting comments", (req) => {
   const { projectId, mrIid, comments } = req.body;

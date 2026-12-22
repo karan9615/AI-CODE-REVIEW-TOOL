@@ -24,8 +24,17 @@ export const inlineReviewSchema = {
           category: { type: "string" },
           severity: { type: "string" },
           comment: { type: "string" },
+          fix: {
+            type: ["object", "null"],
+            properties: {
+              original: { type: "string" },
+              replacement: { type: "string" },
+            },
+            required: ["original", "replacement"],
+            additionalProperties: false,
+          },
         },
-        required: ["filePath", "lineId", "code", "category", "severity", "comment"],
+        required: ["filePath", "lineId", "code", "category", "severity", "comment", "fix"],
         additionalProperties: false,
       },
     },
