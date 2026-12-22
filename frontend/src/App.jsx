@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, ScrollRestoration } from "react-router-dom";
 import { Alert } from "./components/common/Alert";
 import { ErrorBoundary, RouteError } from "./components/common/ErrorBoundary";
@@ -20,6 +20,16 @@ import { useAuth } from "./hooks/useAuth";
 import { paths } from "./utils/paths";
 import { clearStore } from "./utils/store";
 
+/** Free hosting stops the server when nobody uses it, so the first answer can take a minute. */
+function CheckingSession() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return <Loading>{slow ? "The server is waking up. This can take a minute" : "Checking your session"}</Loading>;
+}
+
 /** Signs the user in first, then shows whatever screen the URL asks for. */
 function Root() {
   const { status, loading, error, gitlabUrls, check, login, logout } = useAuth();
@@ -35,7 +45,7 @@ function Root() {
     if (status === "signedIn") loadModels();
   }, [status, loadModels]);
 
-  if (status === "checking") return <Loading>Checking your session</Loading>;
+  if (status === "checking") return <CheckingSession />;
 
   if (status === "offline") {
     return (

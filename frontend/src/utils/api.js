@@ -25,10 +25,7 @@ apiClient.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    console.error("Request error:", error);
-    return Promise.reject(error);
-  },
+  (error) => Promise.reject(error),
 );
 
 // Response interceptor for debugging and global error handling
@@ -70,7 +67,8 @@ export const api = async (path, body = {}, method = "POST", { signal } = {}) => 
     return response.data;
   } catch (error) {
     if (axios.isCancel(error)) throw error; // Cancelled by the user, not a failure
-    console.error("API Error:", error);
+    // Never log the error itself: it holds the request, which has the user's token when signing in
+    console.error(`API error: ${method} ${path} ${error.response?.status || error.code || error.message}`);
 
     // Standardize error message extraction
     let errorMessage = "An unknown error occurred";
