@@ -18,7 +18,7 @@ const storageKey = (projectId) => {
 };
 
 /** Finding IDs are the key of the issue plus its position in the review. */
-const keyOf = (finding) => finding.id.replace(/-\d+$/, "");
+export const keyOf = (finding) => finding.id.replace(/-\d+$/, "");
 
 const issueOf = (comment) =>
   comment
@@ -51,12 +51,12 @@ function save(projectId, entries) {
 const isSame = (a, b) => a.key === b.key && a.mrIid === b.mrIid;
 
 /** Store the verdict on some findings of one MR, replacing earlier verdicts on them. */
-export function recordVerdict(projectId, mrIid, model, findings, verdict) {
+export function recordVerdict(projectId, mrIid, findings, verdict) {
   const added = findings.map((finding) => ({
     key: keyOf(finding),
     mrIid,
     verdict,
-    model: model || null,
+    model: finding.model || null,
     at: new Date().toISOString(),
     filePath: finding.filePath,
     category: finding.category,

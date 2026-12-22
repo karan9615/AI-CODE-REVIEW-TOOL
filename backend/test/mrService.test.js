@@ -231,7 +231,7 @@ test("rejected findings are left out, counted, and shown to the AI as examples",
   assert.doesNotMatch(prompt, /DEVELOPERS REJECTED/);
 
   const rejected = [{ key: first.id.replace(/-\d+$/, ""), verdict: "wrong", category: "bug", issue: "u.name can be null." }];
-  const again = await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", rejected);
+  const again = await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", { rejected });
   assert.deepEqual(again.findings.map((f) => f.comment), ["**Issue:** Other."]);
   assert.equal(again.rejected, 1);
   assert.match(prompt, /- Wrong \(bug\): u\.name can be null\./);
@@ -241,7 +241,61 @@ test("only the newest rejected findings go into the prompt", async () => {
   let prompt;
   fakeApis({ review: (text) => ((prompt = text), { comments: [] }) });
   const rejected = Array.from({ length: 50 }, (_, i) => ({ key: `k${i}`, verdict: "minor", category: "bug", issue: `Example ${i}.` }));
-  await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", rejected);
+  await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", { rejected });
   assert.match(prompt, /Example 19\./);
   assert.doesNotMatch(prompt, /Example 20\./);
+});
+
+/** Reviews with a fake comparison. Returns the review and the diff text the AI got. */
+async function reviewSince(comparison, { answer = { comments: [] }, pending = [] } = {}) {
+  let sent = null;
+  const big = { old_path: "src/b.js", new_path: "src/b.js", diff: "@@ -0,0 +1 @@\n+untouched();" };
+  const review = (prompt) => ((sent = prompt.split("## Code Diffs to Review")[1]), answer);
+  fakeApis({ review, diffs: [{ old_path: "src/a.js", new_path: "src/a.js", diff: DIFF }, big] });
+  const adapter = axios.defaults.adapter;
+  axios.defaults.adapter = async (config) => {
+    if (!config.url.endsWith("/compare")) return adapter(config);
+    assert.deepEqual([config.params.from, config.params.to, config.params.straight], ["old", "h", true]);
+    if (!comparison) throw new axios.AxiosError("404", "ERR", config, {}, { status: 404, data: "{}" });
+    return { data: JSON.stringify(comparison), status: 200, headers: {}, config };
+  };
+  const result = await mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key", "", { since: "old", pending });
+  return { result, sent };
+}
+const EDIT = { diffs: [{ new_path: "src/a.js", diff: "@@ -12 +12 @@\n+  return name;" }] };
+
+test("a review of new commits only sends what they changed", async () => {
+  const { result, sent } = await reviewSince(EDIT);
+  assert.match(sent, /return name;/);
+  assert.doesNotMatch(sent, /untouched/);
+  assert.deepEqual([result.scope, result.headSha, result.status], ["changes", "h", "clean"]);
+});
+
+test("nothing changed: the AI is not called", async () => {
+  const { result, sent } = await reviewSince({ diffs: [] });
+  assert.equal(sent, null);
+  assert.deepEqual([result.status, result.headSha], ["unchanged", "h"]);
+});
+
+test("everything is reviewed when the earlier commit is gone", async () => {
+  const { result, sent } = await reviewSince(null);
+  assert.match(sent, /untouched/);
+  assert.equal(result.scope, "all");
+});
+
+test("a failed review of new commits is not marked as reviewed", async () => {
+  await assert.rejects(reviewSince(EDIT, { answer: null }), /AI review failed/);
+});
+
+test("undecided findings follow their line, and leave when it is gone", async () => {
+  const pending = [
+    { id: "kept", filePath: "src/a.js", lineId: "N99", code: "const name = u.name.trim();" },
+    { id: "far", filePath: "src/b.js", lineId: "N1", code: "untouched();" },
+    { id: "gone", filePath: "src/a.js", lineId: "N12", code: "return oldName;" },
+  ];
+  const { result } = await reviewSince(EDIT, { pending });
+  assert.deepEqual(result.stillOpen.map(({ id, lineId, nearChange }) => [id, lineId, nearChange]), [
+    ["kept", "N11", true],
+    ["far", "N1", false],
+  ]);
 });

@@ -16,7 +16,7 @@ import { usePageTitle } from "../../hooks/usePageTitle";
 import { useUrlSearch } from "../../hooks/useUrlSearch";
 import { api } from "../../utils/api";
 import { paths } from "../../utils/paths";
-import { openCount } from "../../utils/review";
+import { hasNewCommits, openCount } from "../../utils/review";
 import { keys, useStored, write } from "../../utils/store";
 import { useTask } from "../../utils/tasks";
 import { plural, timeAgo } from "../../utils/text";
@@ -61,6 +61,9 @@ function MRRow({ project, mr, canRun }) {
               <span className="flex items-center gap-1.5 font-medium text-accent-text">
                 <Spinner className="h-3.5 w-3.5" /> Reviewing
               </span>
+            )}
+            {hasNewCommits(draft, mr) && !reviewing && (
+              <span className="font-medium text-accent-text">New commits since your review</span>
             )}
             {waiting > 0 && !reviewing && (
               <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent-text">

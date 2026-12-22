@@ -9,14 +9,28 @@ import { Button } from "../ui/Button";
 import { FindingsReview } from "./FindingsReview";
 import { useModels } from "../../context/ModelsContext";
 import { usePageTitle } from "../../hooks/usePageTitle";
-import { newDraft, openCount } from "../../utils/review";
+import { earlierReview, hasNewCommits, mergeDraft, newDraft, openCount } from "../../utils/review";
 import { reviewMR } from "../../utils/mrApi";
 import { paths } from "../../utils/paths";
-import { keys, read, useStored } from "../../utils/store";
+import { keys, read, useStored, write } from "../../utils/store";
 import { cancelTask, startTask, useTask } from "../../utils/tasks";
 import { plural, timeAgo } from "../../utils/text";
 
 export const reviewTask = (projectId, mrIid) => `review:${projectId}:${mrIid}`;
+
+/** "From the new commits: 2 findings. 3 are still open from before." */
+function describeUpdate({ update: { added, kept, gone }, review }) {
+  const whole =
+    review.scope === "all" && "GitLab could not compare the two versions, so the AI reviewed everything again.";
+  return [
+    whole,
+    `${plural(added, "new finding")}.`,
+    kept > 0 && `${kept} still open from before.`,
+    gone > 0 && `${gone} removed, because ${gone === 1 ? "its" : "their"} code changed.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /** Review one MR: run the AI, decide on each finding, post the chosen ones. */
 export function ReviewSession({ project, mr }) {
@@ -36,12 +50,28 @@ export function ReviewSession({ project, mr }) {
   // review up again. A link opened from elsewhere never starts a paid run.
   const setStart = (start) => navigate({ search: "" }, { replace: true, state: start ? { start } : null });
 
+  const finish = (review, next) => {
+    setDraft(next);
+    // Commits pushed since this screen loaded are part of the review already
+    const mrKey = keys.mr(project.id, mr.iid);
+    if (review.headSha) write(mrKey, { ...(read(mrKey) || mr), sha: review.headSha });
+  };
+
   const run = () => {
     setStart(true);
     startTask(
       taskKey,
       (signal) => reviewMR(project.id, mr.iid, model, signal),
-      (review) => setDraft(newDraft(review, model)),
+      (review) => finish(review, newDraft(review, model)),
+    );
+  };
+
+  const runNewCommits = () => {
+    const earlier = earlierReview(draft);
+    startTask(
+      taskKey,
+      (signal) => reviewMR(project.id, mr.iid, model, signal, earlier),
+      (review) => finish(review, mergeDraft(draft, review, model)),
     );
   };
 
@@ -126,7 +156,7 @@ export function ReviewSession({ project, mr }) {
               )}
               <ModelSelect />
               <div className="mt-5 flex flex-wrap gap-2">
-                <Button icon={ScanSearch} onClick={run} disabled={!model}>
+                <Button icon={ScanSearch} onClick={hasNewCommits(draft, mr) ? runNewCommits : run} disabled={!model}>
                   {task.status === "error" ? "Try again" : "Start review"}
                 </Button>
                 <Button variant="secondary" icon={ExternalLink} href={mr.web_url}>
@@ -135,6 +165,24 @@ export function ReviewSession({ project, mr }) {
               </div>
             </div>
           )}
+
+          {draft && task.status !== "error" && hasNewCommits(draft, mr) && (
+            <div className="mb-5">
+              <Alert
+                type="info"
+                action={
+                  <Button size="sm" icon={ScanSearch} onClick={runNewCommits} disabled={!model}>
+                    Review new commits
+                  </Button>
+                }
+              >
+                This merge request has new commits. Review only what they changed. Findings you have not decided on
+                stay.
+              </Alert>
+            </div>
+          )}
+
+          {draft?.update && !hasNewCommits(draft, mr) && <p className="mb-5 text-muted">{describeUpdate(draft)}</p>}
 
           {draft && <FindingsReview project={project} mr={mr} draft={draft} onChange={update} onRerun={rerun} />}
         </>

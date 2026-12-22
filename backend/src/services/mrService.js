@@ -5,6 +5,7 @@ import {
   formatDescriptionToMarkdown,
 } from "../review/reviewService.js";
 import { parseDiff, resolveAnchor, snippetAround, toPosition } from "../review/lineMapper.js";
+import { changedSince, isNearEdit } from "../review/changedSince.js";
 import { commentKey, withMarker, findMarkers } from "../review/commentMarker.js";
 import { resolveFix, toPlainFix, toSuggestion } from "../review/suggestedFix.js";
 import jiraDiscovery from "./jiraDiscovery.js";
@@ -31,19 +32,32 @@ export const mrService = {
    * - "issues":  everything was reviewed and there are findings
    * - "partial": the AI could not review some of the diff
    * - "skipped": there was no text diff to review
+   * - "unchanged": nothing in the diff changed since the earlier review
    *
-   * @param {Array} rejected - [{key, verdict, category, issue}], newest first:
-   *   findings the user rejected earlier. They are left out and counted
-   * @returns {Promise<Object>} {iid, status, findings, duplicates, rejected, earlierComments, ...}
+   * @param {Object} options
+   * @param {Array} options.rejected - [{key, verdict, category, issue}], newest
+   *   first: findings the user rejected earlier. They are left out and counted
+   * @param {string} options.since - Head commit of an earlier review. Only what
+   *   changed after it is reviewed
+   * @param {Array} options.pending - [{id, filePath, lineId, code, fix?}]:
+   *   findings of that review the user has not decided on yet
+   * @returns {Promise<Object>} {iid, status, scope, headSha, findings, stillOpen, duplicates, rejected, ...}
+   *   where scope is "changes" or "all", headSha is the commit to pass as
+   *   `since` next time (null when parts were not reviewed), and stillOpen has
+   *   the pending findings whose line still exists, with their current place
    */
-  async reviewMR(auth, projectId, mrIid, model, apiKey = null, projectContext = "", rejected = []) {
+  async reviewMR(auth, projectId, mrIid, model, apiKey = null, projectContext = "", options = {}) {
+    const { rejected = [], since = null, pending = [] } = options;
     logger.info(`Starting AI review for MR !${mrIid}`);
 
-    const { mr, shas, diffs } = await this._loadOpenMR(auth, projectId, mrIid);
-    if (diffs.length === 0) throw new AppError("This merge request has no changes to review.", 422);
+    const { mr, shas, diffs: allDiffs } = await this._loadOpenMR(auth, projectId, mrIid);
+    if (allDiffs.length === 0) throw new AppError("This merge request has no changes to review.", 422);
+
+    const changes = since ? await this._changedSince(auth, projectId, since, shas.head_sha, allDiffs) : null;
+    const diffs = changes || allDiffs;
 
     const [repoContext, existing, ticket] = await Promise.all([
-      this._repoContext(auth, projectId, shas.head_sha, diffs),
+      diffs.length > 0 ? this._repoContext(auth, projectId, shas.head_sha, diffs) : EMPTY_REPO_CONTEXT,
       this._existingComments(auth, projectId, mrIid),
       this._jiraTicket(mr),
     ]);
@@ -72,7 +86,8 @@ export const mrService = {
     const findings = shown.map((comment, index) => toFinding(comment, index));
 
     let status = findings.length > 0 ? "issues" : "clean";
-    if (totalChunks === 0) status = "skipped";
+    if (changes?.length === 0) status = "unchanged";
+    else if (totalChunks === 0) status = "skipped";
     else if (failedChunks > 0) status = "partial";
 
     logger.info(`Review ${status}: ${findings.length} findings, ${failedChunks}/${totalChunks} parts failed`);
@@ -80,7 +95,10 @@ export const mrService = {
     return {
       iid: mr.iid,
       status,
+      scope: changes ? "changes" : "all",
+      headSha: failedChunks === 0 ? shas.head_sha : (changes && since) || null,
       findings,
+      stillOpen: findStillOpen(pending, allDiffs, changes || []),
       duplicates: all.length - fresh.length,
       rejected: fresh.length - shown.length,
       earlierComments: existing.keys.size,
@@ -232,6 +250,20 @@ export const mrService = {
     return { mr, shas, diffs };
   },
 
+  /**
+   * The parts of the MR that changed since an earlier commit, or null when
+   * GitLab cannot tell, for example because a force push removed the commit.
+   * @private
+   */
+  async _changedSince(auth, projectId, since, head, diffs) {
+    try {
+      return changedSince(diffs, await gl.compareCommits(auth, projectId, since, head));
+    } catch (err) {
+      logger.warn(`Cannot compare with the earlier review, reviewing everything: ${err.message}`);
+      return null;
+    }
+  },
+
   /** @private */
   async _repoContext(auth, projectId, ref, diffs) {
     try {
@@ -277,6 +309,28 @@ const noteBodies = (discussions) => discussions.flatMap((d) => d.notes.map((note
 
 const SEVERITIES = ["critical", "high", "medium"];
 
+/**
+ * Find undecided findings of an earlier review in the current diff. One whose
+ * line is gone is left out. `nearChange` means code around it was changed, so
+ * the problem may be solved.
+ */
+function findStillOpen(pending, diffs, changes) {
+  const current = new Map(diffs.map((diff) => [diff.new_path, parseDiff(diff.diff)]));
+  const changed = new Map(changes.map((diff) => [diff.new_path, diff]));
+
+  return pending.flatMap(({ id, filePath, lineId, code, fix }) => {
+    const rows = current.get(filePath);
+    const row = rows && resolveAnchor(rows, { lineId, code });
+    if (!row) return [];
+    const nearChange = isNearEdit(changed.get(filePath), row);
+    return { id, lineId: row.id, snippet: snippetAround(rows, row), fix: forApp(resolveFix(rows, row, fix)), nearChange };
+  });
+}
+
+/** The part of a resolved fix that the app shows. */
+const forApp = (fix) =>
+  fix && { original: fix.original, replacement: fix.replacement, startLine: fix.startLine };
+
 /** Shape one AI comment for the app, with the code around it. */
 function toFinding(comment, index) {
   const severity = String(comment.severity || "").toLowerCase();
@@ -290,8 +344,6 @@ function toFinding(comment, index) {
     comment: comment.comment,
     confirmed: Boolean(comment.row),
     snippet: comment.row ? snippetAround(comment.rows, comment.row) : [],
-    fix: comment.fix
-      ? { original: comment.fix.original, replacement: comment.fix.replacement, startLine: comment.fix.startLine }
-      : null,
+    fix: forApp(comment.fix ?? null),
   };
 }

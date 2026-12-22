@@ -65,7 +65,7 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
       results: { ...results, [finding.id]: { id: finding.id, result: "dismissed", verdict } },
       selected: selected.filter((id) => id !== finding.id),
     });
-    if (!recordVerdict(project.id, mr.iid, draft.model, [finding], verdict)) {
+    if (!recordVerdict(project.id, mr.iid, [finding], verdict)) {
       toast.error("This browser is blocking storage, so the finding can come back in the next review.");
     }
   };
@@ -94,7 +94,7 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
         for (const result of response.results) next[result.id] = result;
         onChange({ results: next, selected: selected.filter((id) => !isDone(next[id])) });
         const posted = chosen.filter((f) => ["inline", "general"].includes(next[f.id]?.result));
-        recordVerdict(project.id, mr.iid, draft.model, posted, "posted");
+        recordVerdict(project.id, mr.iid, posted, "posted");
       },
     );
   };
@@ -159,13 +159,16 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
             There is no text to review. The changes are binary files, renames, or files GitLab does not show a diff for.
           </Alert>
         )}
+        {review.status === "unchanged" && (
+          <Alert type="info" action={openInGitLab()}>
+            The new commits did not change this diff, so there was nothing new to review.
+          </Alert>
+        )}
         {review.status === "clean" && (
           <Alert type="success" action={openInGitLab()}>
             {review.earlierComments > 0
               ? `Nothing new. ${plural(review.earlierComments, "comment")} from earlier reviews ${review.earlierComments === 1 ? "is" : "are"} on this merge request.`
-              : review.rejected > 0
-                ? "The AI found nothing new in this diff."
-                : "The AI found no issues in this diff."}
+              : `The AI found ${review.rejected > 0 ? "nothing new" : "no issues"} in ${review.scope === "changes" ? "the new commits" : "this diff"}.`}
           </Alert>
         )}
         {hidden}
