@@ -1,3 +1,5 @@
+import { REMOVED, redactSecrets } from "./privacy.js";
+
 /**
  * Maps AI findings to real diff lines.
  *
@@ -9,6 +11,11 @@
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
 const normalize = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+
+/** Whether quoted code is this line. The AI saw secrets replaced, so that form counts too. */
+export const isSameLine = (quoted, line) =>
+  normalize(quoted) === normalize(line) ||
+  (String(quoted).includes(REMOVED) && normalize(quoted) === normalize(redactSecrets(line)));
 
 /** Parse one GitLab diff into rows, in their original order. */
 export function parseDiff(diffText) {
@@ -60,10 +67,10 @@ export function resolveAnchor(rows, { lineId, code }) {
 
   // Models sometimes copy the "N13 +" prefix along with the code
   const withoutPrefix = String(code ?? "").replace(/^\s*[NO]\d+ [+\- ]?/, "");
-  const wanted = new Set([normalize(code), normalize(withoutPrefix)].filter(Boolean));
-  if (wanted.size === 0) return null;
+  const wanted = [code, withoutPrefix].filter((text) => normalize(text));
+  if (wanted.length === 0) return null;
 
-  const matches = lines.filter((row) => wanted.has(normalize(row.text)));
+  const matches = lines.filter((row) => wanted.some((text) => isSameLine(text, row.text)));
   const claimed = matches.find((row) => row.id === String(lineId ?? "").trim());
   if (claimed) return claimed;
 

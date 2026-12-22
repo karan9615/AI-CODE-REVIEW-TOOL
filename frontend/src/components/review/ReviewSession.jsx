@@ -3,11 +3,13 @@ import { CheckCircle2, ExternalLink, RotateCw, ScanSearch } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AiProgress } from "../common/AiProgress";
 import { Alert } from "../common/Alert";
+import { AiPermission, SentTo } from "../common/AiPermission";
 import { ModelSelect } from "../common/ModelSelect";
 import { BranchLine, PageTitle } from "../common/PageTitle";
 import { Button } from "../ui/Button";
 import { FindingsReview } from "./FindingsReview";
 import { useModels } from "../../context/ModelsContext";
+import { useAiPermission } from "../../hooks/useAiPermission";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { earlierReview, hasNewCommits, mergeDraft, newDraft, openCount } from "../../utils/review";
 import { reviewMR } from "../../utils/mrApi";
@@ -35,6 +37,8 @@ function describeUpdate({ update: { added, kept, gone }, review }) {
 /** Review one MR: run the AI, decide on each finding, post the chosen ones. */
 export function ReviewSession({ project, mr }) {
   const { model } = useModels();
+  const permission = useAiPermission(project);
+  const canRun = Boolean(model) && permission.allowed;
   const navigate = useNavigate();
   const { state } = useLocation();
   const taskKey = reviewTask(project.id, mr.iid);
@@ -81,10 +85,10 @@ export function ReviewSession({ project, mr }) {
   };
 
   useEffect(() => {
-    if (autoStarted.current || !model || !state?.start || draft || task.status !== "idle") return;
+    if (autoStarted.current || !canRun || !state?.start || draft || task.status !== "idle") return;
     autoStarted.current = true;
     run();
-  }, [model]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canRun]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rerun = () => {
     const undecided = openCount(draft);
@@ -110,7 +114,7 @@ export function ReviewSession({ project, mr }) {
         actions={
           showDraft &&
           task.status !== "error" && (
-            <Button variant="secondary" icon={RotateCw} onClick={rerun} disabled={!model}>
+            <Button variant="secondary" icon={RotateCw} onClick={rerun} disabled={!canRun}>
               Review again
             </Button>
           )
@@ -141,7 +145,13 @@ export function ReviewSession({ project, mr }) {
             </div>
           )}
 
-          {(!draft || task.status === "error") && (
+          {!permission.allowed && (
+            <div className="mb-8">
+              <AiPermission project={project} permission={permission} />
+            </div>
+          )}
+
+          {permission.allowed && (!draft || task.status === "error") && (
             <div className="card mb-8 max-w-3xl p-5 sm:p-6">
               {!draft && task.status !== "error" && (
                 <div className="mb-5">
@@ -155,8 +165,11 @@ export function ReviewSession({ project, mr }) {
                 </div>
               )}
               <ModelSelect />
+              <div className="mt-3">
+                <SentTo permission={permission} />
+              </div>
               <div className="mt-5 flex flex-wrap gap-2">
-                <Button icon={ScanSearch} onClick={hasNewCommits(draft, mr) ? runNewCommits : run} disabled={!model}>
+                <Button icon={ScanSearch} onClick={hasNewCommits(draft, mr) ? runNewCommits : run} disabled={!canRun}>
                   {task.status === "error" ? "Try again" : "Start review"}
                 </Button>
                 <Button variant="secondary" icon={ExternalLink} href={mr.web_url}>
@@ -171,7 +184,7 @@ export function ReviewSession({ project, mr }) {
               <Alert
                 type="info"
                 action={
-                  <Button size="sm" icon={ScanSearch} onClick={runNewCommits} disabled={!model}>
+                  <Button size="sm" icon={ScanSearch} onClick={runNewCommits} disabled={!canRun}>
                     Review new commits
                   </Button>
                 }

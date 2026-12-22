@@ -150,11 +150,19 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
     </p>
   );
 
+  const withheld = review.withheld?.length > 0 && (
+    <Alert type="info">
+      Not sent to the AI, so check {review.withheld.length === 1 ? "this file" : "these files"} yourself:{" "}
+      <span className="break-all font-mono text-[13px]">{review.withheld.join(", ")}</span>
+    </Alert>
+  );
+
   if (review.findings.length === 0) {
     return (
       <div className="space-y-4">
         {partial}
-        {review.status === "skipped" && (
+        {withheld}
+        {review.status === "skipped" && !withheld && (
           <Alert type="info">
             There is no text to review. The changes are binary files, renames, or files GitLab does not show a diff for.
           </Alert>
@@ -250,7 +258,12 @@ export function FindingsReview({ project, mr, draft, onChange, onRerun }) {
       </aside>
 
       <div className="min-w-0 lg:order-1">
-        {partial && <div className="mb-5">{partial}</div>}
+        {(partial || withheld) && (
+          <div className="mb-5 space-y-3">
+            {partial}
+            {withheld}
+          </div>
+        )}
 
         {(shownOpen.length > 0 || hasUnconfirmed) && (
           <div className="mb-4 flex min-h-[32px] items-center justify-between gap-3">

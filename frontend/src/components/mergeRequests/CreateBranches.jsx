@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { AiProgress } from "../common/AiProgress";
 import { Alert } from "../common/Alert";
+import { AiPermission, SentTo } from "../common/AiPermission";
 import { ModelSelect } from "../common/ModelSelect";
 import { PageTitle } from "../common/PageTitle";
 import { Button } from "../ui/Button";
@@ -10,6 +11,7 @@ import { CREATE_STEPS, Steps } from "../ui/Steps";
 import { useProject } from "../projects/ProjectLayout";
 import { useModels } from "../../context/ModelsContext";
 import { branchOption, useNewMR } from "../../hooks/useNewMR";
+import { useAiPermission } from "../../hooks/useAiPermission";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { api } from "../../utils/api";
 import { generateContent } from "../../utils/mrApi";
@@ -20,6 +22,7 @@ import { cancelTask, startTask, useTask } from "../../utils/tasks";
 export function CreateBranches() {
   const project = useProject();
   const { model } = useModels();
+  const permission = useAiPermission(project);
   const navigate = useNavigate();
   const taskKey = `create:${project.id}`;
   const task = useTask(taskKey);
@@ -143,11 +146,18 @@ export function CreateBranches() {
               Delete the source branch after merging
             </label>
 
-            <ModelSelect />
+            {permission.allowed ? (
+              <div className="space-y-3">
+                <ModelSelect />
+                <SentTo permission={permission} />
+              </div>
+            ) : (
+              <AiPermission project={project} permission={permission} />
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2 rounded-b-xl border-t border-line bg-sunken/50 px-5 py-4 sm:px-6">
-            <Button onClick={propose} disabled={!ready || !model}>
+            <Button onClick={propose} disabled={!ready || !model || !permission.allowed}>
               {content ? "Write them again" : "Write title and description"}
             </Button>
             {!content && (

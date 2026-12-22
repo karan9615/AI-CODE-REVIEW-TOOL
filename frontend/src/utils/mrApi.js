@@ -1,12 +1,8 @@
 import { api } from "./api";
 import { rejectedForReview } from "./feedback";
-import { GITLAB_COM, currentServer } from "./server";
+import { projectKey } from "./server";
 
-/** Project instructions are kept per server. gitlab.com has no prefix, so older ones still work. */
-export const contextKey = (projectId) => {
-  const server = currentServer();
-  return `ai_context_${server === GITLAB_COM ? "" : `${server}_`}${projectId}`;
-};
+export const contextKey = (projectId) => projectKey("ai_context", projectId);
 
 export const readProjectContext = (projectId) => {
   try {

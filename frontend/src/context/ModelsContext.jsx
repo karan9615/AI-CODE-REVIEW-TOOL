@@ -29,7 +29,14 @@ export function ModelsProvider({ children }) {
       const saved = remembered();
       const initial = data.find((m) => m.key === saved) || data.find((m) => m.recommended) || data[0];
       // "Mistral Large (mistral-large-latest) - Fast" -> "Mistral Large - Fast"
-      setModels(data.map((m) => ({ label: m.label.replace(/\s*\([^)]*\)/, ""), value: m.key })));
+      setModels(
+        data.map((m) => ({
+          label: m.label.replace(/\s*\([^)]*\)/, ""),
+          value: m.key,
+          provider: m.provider,
+          ownKey: m.ownKey,
+        })),
+      );
       setModelState(initial?.key || "");
       if (!initial) setError("No AI model is available for the provider you signed in with.");
     } catch (err) {

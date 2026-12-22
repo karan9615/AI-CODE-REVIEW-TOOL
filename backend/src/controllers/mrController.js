@@ -1,5 +1,6 @@
 import { mrService } from "../services/mrService.js";
 import { isValidModel, getValidModelKeys } from "../config/aiConfig.js";
+import { assertAiAllowed } from "../utils/aiAccess.js";
 import { handle } from "../utils/handle.js";
 
 /**
@@ -24,8 +25,9 @@ export const requireModel = (req, res, next) => {
  * Body: { projectId, mrIid, model, projectContext? }
  * Returns findings for the user to check. Writes nothing to GitLab.
  */
-export const reviewMR = handle("MR review", (req) => {
+export const reviewMR = handle("MR review", async (req) => {
   const { projectId, mrIid, model, projectContext, rejected, since, pending } = req.body;
+  await assertAiAllowed(req.gitlab, projectId);
   return mrService.reviewMR(req.gitlab, projectId, mrIid, model, aiKey(req), projectContext, {
     rejected,
     since,
@@ -48,8 +50,9 @@ export const postComments = handle("Posting comments", (req) => {
  *       { projectId, model, projectContext?, source_branch, target_branch }
  * Returns a proposed title and description. Writes nothing to GitLab.
  */
-export const generateContent = handle("Content generation", (req) => {
+export const generateContent = handle("Content generation", async (req) => {
   const { projectId, mrIid, source_branch, target_branch, model, projectContext } = req.body;
+  await assertAiAllowed(req.gitlab, projectId);
   return mrService.generateContent(
     req.gitlab,
     projectId,

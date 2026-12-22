@@ -1,7 +1,9 @@
 import { body, param, validationResult } from "express-validator";
 
-const projectId = body("projectId").notEmpty().withMessage("Project ID is required");
-const mrIid = body("mrIid").notEmpty().withMessage("MR IID is required");
+// IDs go into GitLab API paths, and AI_BLOCKED_PROJECTS compares them: only plain numbers
+const NUMBER = { min: 1, allow_leading_zeroes: false };
+const projectId = body("projectId").isInt(NUMBER).withMessage("Project ID must be a number");
+const mrIid = body("mrIid").isInt(NUMBER).withMessage("MR IID must be a number");
 const model = body("model").isString().notEmpty().withMessage("Model is required");
 const projectContext = body("projectContext").optional().isString();
 
@@ -38,6 +40,7 @@ export const validateGenerateContent = [
   projectId,
   model,
   projectContext,
+  body("mrIid").optional().isInt(NUMBER),
   body().custom((value) => {
     if (value.mrIid || (value.source_branch && value.target_branch)) return true;
     throw new Error("Give an MR IID, or a source and a target branch");

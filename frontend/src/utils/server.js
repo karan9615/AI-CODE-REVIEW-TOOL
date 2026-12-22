@@ -9,6 +9,12 @@ export const SERVER_KEY = "gitlab_url"; // In localStorage: the last server sign
 
 export const currentServer = () => read("server") || GITLAB_COM;
 
+/** localStorage key for something kept per project. gitlab.com has no prefix, so older data still works. */
+export const projectKey = (name, projectId) => {
+  const server = currentServer();
+  return `${name}_${server === GITLAB_COM ? "" : `${server}_`}${projectId}`;
+};
+
 /** Call when signed in. Drops unfinished work that belongs to another server. */
 export function openServer(url) {
   if (url !== currentServer()) clearStore();

@@ -164,6 +164,17 @@ The backend must be able to reach the server. For a certificate from a private a
 `NODE_EXTRA_CA_CERTS`. Users cannot type an address of their own, because the backend would then send requests to any
 machine on its network.
 
+### What the AI company receives
+
+Before the first AI request in a project, the app says which company gets the code and whose API key is used, and asks
+for permission. The answer is kept in the browser and asked again for another company or key.
+
+- **Never sent:** files that hold secrets, such as `.env*`, private keys, `.npmrc`, `credentials.json` and `*.tfvars`. The
+  review lists changed files that were held back. See `backend/src/review/privacy.js`.
+- **Removed from other files:** passwords, tokens and keys that match common patterns. This cannot find every secret.
+- **Block projects for everyone:** set `AI_BLOCKED_PROJECTS` on the backend to project IDs, project paths or group paths,
+  for example `AI_BLOCKED_PROJECTS=24124395,my-company`. The server then refuses, whatever the browser says.
+
 ### New commits
 
 When commits are pushed after a review, **Review new commits** sends the AI only the parts of the diff they changed, with
