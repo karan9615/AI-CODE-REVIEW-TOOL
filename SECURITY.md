@@ -4,19 +4,16 @@
 
 ### ✅ **Already Implemented**
 
-#### 1. **HTTP-Only Session Cookies**
+#### 1. **Encrypted, HTTP-Only Session Cookies**
 
-**What it does:** Stores authentication tokens in HTTP-only cookies  
-**Protects against:** XSS attacks (JavaScript cannot access the cookie)  
-**Code location:** `backend/src/app.js` (line 54-63)
+**What it does:** Keeps the GitLab token and AI key in a cookie that is encrypted with AES-256-GCM
+**Protects against:** Reading the token from the cookie, changing the cookie, and stealing it through XSS
+**Code location:** `backend/src/utils/session.js`
 
-```javascript
-cookieSession({
-  httpOnly: true, // ✅ Prevents XSS
-  secure: true, // ✅ HTTPS only (in production)
-  sameSite: "none", // ✅ CSRF protection
-});
-```
+- The key comes from `SESSION_SECRET`. The server does not start without one, except on your own machine.
+- Changing `SESSION_SECRET` signs everyone out. Do that if it may have leaked.
+- Sessions end after 30 days. There is no server-side list, so to cut off one user, revoke their token in GitLab.
+- Tokens, cookies and AI keys are never logged.
 
 #### 2. **Helmet.js Security Headers**
 
@@ -230,18 +227,7 @@ Preferred-Languages: en
 
 **Current Implementation:** ✅ Already using `.env` files
 
-**Additional Protection:**
-
-```javascript
-// backend/src/app.js - Add at top
-if (!process.env.SESSION_SECRET) {
-  throw new Error("SESSION_SECRET must be set");
-}
-
-if (!process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY) {
-  throw new Error("At least one AI API key must be set");
-}
-```
+`backend/config/envConfig.js` checks `SESSION_SECRET` and `GITLAB_URL` when the server starts.
 
 **Priority:** 🟡 Medium
 

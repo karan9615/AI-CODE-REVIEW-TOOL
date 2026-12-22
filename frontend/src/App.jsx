@@ -22,7 +22,7 @@ import { clearStore } from "./utils/store";
 
 /** Signs the user in first, then shows whatever screen the URL asks for. */
 function Root() {
-  const { status, loading, error, check, login, logout } = useAuth();
+  const { status, loading, error, gitlabUrls, check, login, logout } = useAuth();
   const { loadModels } = useModels();
 
   const handleLogout = useCallback(async () => {
@@ -53,7 +53,8 @@ function Root() {
     );
   }
 
-  if (status === "signedOut") return <LoginView loading={loading} error={error} onLogin={login} />;
+  if (status === "signedOut")
+    return <LoginView loading={loading} error={error} gitlabUrls={gitlabUrls} onLogin={login} />;
 
   return (
     <>

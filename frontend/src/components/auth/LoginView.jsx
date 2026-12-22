@@ -5,6 +5,7 @@ import { Logo } from "../common/AppShell";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { useTheme } from "../../context/ThemeContext";
+import { lastServer } from "../../utils/server";
 
 const PROVIDERS = [
   { value: "google", label: "Google Gemini" },
@@ -63,8 +64,11 @@ function Demo() {
   );
 }
 
-export function LoginView({ loading, error, onLogin }) {
+const hostOf = (url) => url.replace(/^https?:\/\//, "");
+
+export function LoginView({ loading, error, gitlabUrls, onLogin }) {
   const { theme, toggleTheme } = useTheme();
+  const [server, setServer] = useState(() => lastServer(gitlabUrls));
   const [token, setToken] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [provider, setProvider] = useState("google");
@@ -72,7 +76,7 @@ export function LoginView({ loading, error, onLogin }) {
 
   const submit = (event) => {
     event.preventDefault();
-    onLogin(token.trim(), apiKey.trim(), provider);
+    onLogin({ token: token.trim(), apiKey: apiKey.trim(), provider, gitlabUrl: server });
   };
 
   return (
@@ -98,6 +102,14 @@ export function LoginView({ loading, error, onLogin }) {
           </p>
 
           <form onSubmit={submit} className="space-y-5">
+            {gitlabUrls.length > 1 && (
+              <Select
+                label="GitLab server"
+                value={server}
+                onChange={setServer}
+                options={gitlabUrls.map((url) => ({ value: url, label: hostOf(url) }))}
+              />
+            )}
             <div>
               <label htmlFor="token" className="label">
                 GitLab personal access token
@@ -114,10 +126,10 @@ export function LoginView({ loading, error, onLogin }) {
                 required
               />
               <p id="token-hint" className="hint">
-                Needs the api scope.{" "}
+                For {hostOf(server)}, with the api scope.{" "}
                 <a
                   className="font-medium text-accent-text underline underline-offset-2"
-                  href="https://gitlab.com/-/user_settings/personal_access_tokens"
+                  href={`${server}/-/user_settings/personal_access_tokens?name=GitLab+AI+Review&scopes=api`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

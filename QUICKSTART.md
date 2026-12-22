@@ -37,8 +37,11 @@ OPENAI_API_KEY=sk-...
 # OR
 GEMINI_API_KEY=...
 
-# Optional: Session secret (auto-generated if not provided)
-SESSION_SECRET=your-secret-key-here
+# Required on a server, optional on your own machine. Create one with: openssl rand -hex 32
+SESSION_SECRET=
+
+# Optional: your own GitLab server (defaults to https://gitlab.com)
+GITLAB_URL=https://gitlab.example.com
 ```
 
 **Frontend (.env):**

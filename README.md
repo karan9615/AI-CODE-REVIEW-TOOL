@@ -64,10 +64,11 @@ cd /Users/karangupta/Downloads/gitlab-mr-ai-review-complete
 2. **Set up environment variables**
 
 ```bash
-# Copy the example file
-cp .env.example .env
+# Copy the example files
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 
-# Edit .env and add your API keys:
+# Edit backend/.env and add your API keys:
 # OPENAI_API_KEY=your_openai_key_here
 # GEMINI_API_KEY=your_gemini_key_here
 ```
@@ -150,6 +151,18 @@ Frontend runs on http://localhost:5173
    - Edit comments if needed, and tick the ones worth posting
    - Findings marked "Line not confirmed" quote code that is not in the diff, so check those closely
    - Click "Post comments". Only the ones you ticked are sent
+
+### Your own GitLab server
+
+Set `GITLAB_URL` on the backend. With several addresses, users choose one when they sign in:
+
+```bash
+GITLAB_URL=https://gitlab.com,https://gitlab.example.com
+```
+
+The backend must be able to reach the server. For a certificate from a private authority, also set
+`NODE_EXTRA_CA_CERTS`. Users cannot type an address of their own, because the backend would then send requests to any
+machine on its network.
 
 ### Links and reloads
 

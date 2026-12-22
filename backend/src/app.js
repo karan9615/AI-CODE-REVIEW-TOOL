@@ -7,6 +7,7 @@ import morgan from "morgan";
 import cookieSession from "cookie-session";
 import routes from "./routes/index.js";
 import envConfig from "../config/envConfig.js";
+import { SESSION_MAX_AGE_MS } from "./utils/session.js";
 
 const app = express();
 
@@ -103,19 +104,18 @@ app.use(
 // Large enough for project context and a full set of edited review comments
 app.use(express.json({ limit: "500kb" }));
 
-// Cookie Session (HTTP-Only)
+// Cookie Session (HTTP-Only). Its content is encrypted, see utils/session.js
 // For cross-domain cookies (Netlify -> Render), we need secure + sameSite=none
 // NOTE: cookie-session handles cookie parsing internally - DO NOT use cookieParser()
 const isProduction = envConfig.nodeEnv === "production";
-const isCrossDomain =
-  envConfig.clientUrl && !envConfig.clientUrl.includes("localhost");
+const isCrossDomain = !envConfig.isLocal;
 
 // Custom middleware to set partitioned cookies for cross-domain
 app.use(
   cookieSession({
     name: "session",
     keys: [envConfig.sessionSecret],
-    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+    maxAge: SESSION_MAX_AGE_MS,
     secure: isProduction || isCrossDomain, // True for Prod/Render, False for localhost
     httpOnly: true, // Prevents JS access
     sameSite: isCrossDomain ? "none" : "lax", // 'none' required for cross-site cookies
@@ -160,30 +160,8 @@ if (isCrossDomain) {
 // Prevent Parameter Pollution
 app.use(hpp());
 
-// Health check endpoint with config info (for debugging)
-app.get("/api/health", (req, res) => {
-  res.json({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-    config: {
-      nodeEnv: envConfig.nodeEnv,
-      clientUrl: envConfig.clientUrl,
-      cookieSettings: {
-        secure: true,
-        sameSite: isCrossDomain ? "none" : "lax",
-        isCrossDomain,
-        isProduction,
-        partitioned: isCrossDomain, // Partitioned attribute added for cross-domain
-      },
-    },
-    debug: {
-      hasSession: !!req.session,
-      sessionToken: req.session?.token ? "SET" : "NOT_SET",
-      requestOrigin: req.headers.origin || "NO_ORIGIN",
-      cookieHeader: req.headers.cookie ? "PRESENT" : "MISSING",
-    },
-  });
-});
+// Health check for the hosting platform. Public, so it reveals nothing else.
+app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
 // Routes
 app.use("/api", routes);

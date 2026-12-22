@@ -1,5 +1,5 @@
 import express from "express";
-import { validateToken } from "../middleware/authMiddleware.js";
+import { requireAuth } from "../middleware/authMiddleware.js";
 import {
   validateMRCreation,
   validateReview,
@@ -20,12 +20,12 @@ import {
 const router = express.Router();
 
 // AI proposals: read from GitLab, write nothing
-router.post("/review-mr", validateToken, validateReview, handleValidation, requireModel, reviewMR);
-router.post("/generate-content", validateToken, validateGenerateContent, handleValidation, requireModel, generateContent);
+router.post("/review-mr", requireAuth, validateReview, handleValidation, requireModel, reviewMR);
+router.post("/generate-content", requireAuth, validateGenerateContent, handleValidation, requireModel, generateContent);
 
 // Writes: send exactly what the user approved
-router.post("/post-comments", validateToken, validateComments, handleValidation, postComments);
-router.post("/update-content", validateToken, validateUpdateContent, handleValidation, updateMRContent);
-router.post("/mr", validateToken, validateMRCreation, handleValidation, createMR);
+router.post("/post-comments", requireAuth, validateComments, handleValidation, postComments);
+router.post("/update-content", requireAuth, validateUpdateContent, handleValidation, updateMRContent);
+router.post("/mr", requireAuth, validateMRCreation, handleValidation, createMR);
 
 export default router;

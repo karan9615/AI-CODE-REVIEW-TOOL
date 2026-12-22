@@ -1,38 +1,24 @@
-export const validateToken = (req, res, next) => {
-  // 1. Check HTTP-Only Cookies (Primary - Secure for production)
-  let token = req.session?.token;
+import envConfig from "../../config/envConfig.js";
+import { readSession } from "../utils/session.js";
 
-  // 2. Check Headers (Fallback - for API testing/cURL)
-  if (!token) {
-    token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
+/**
+ * Sets req.gitlab ({ token, url }) and req.aiConfig for signed-in users.
+ * Scripts can send "Authorization: Bearer <token>" instead of a cookie, and
+ * then use the first configured GitLab server.
+ */
+export const requireAuth = (req, res, next) => {
+  const session = readSession(req);
+  if (session) {
+    req.gitlab = { token: session.token, url: session.gitlabUrl };
+    req.aiConfig = session.aiConfig;
+    return next();
   }
 
-  // 3. Check Body (Fallback - for initial login)
-  if (!token) {
-    token = req.body.token;
+  const token = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (token) {
+    req.gitlab = { token, url: envConfig.gitlabUrls[0] };
+    return next();
   }
 
-  // Debug logging
-  if (!token) {
-    console.log("Auth failed:", {
-      path: req.path,
-      method: req.method,
-      origin: req.headers.origin,
-      hasSession: !!req.session,
-      sessionKeys: req.session ? Object.keys(req.session) : [],
-      sessionToken: req.session?.token ? "PRESENT" : "MISSING",
-      cookieHeader: req.headers.cookie || "NONE",
-      hasAuthHeader: !!req.headers.authorization,
-    });
-  }
-
-  if (!token || typeof token !== "string") {
-    return res.status(401).json({
-      error: "Unauthorized: Valid GitLab Token required (Login first)",
-    });
-  }
-
-  // Attach token to request object for downstream controllers
-  req.token = token;
-  next();
+  return res.status(401).json({ error: "Sign in to continue." });
 };

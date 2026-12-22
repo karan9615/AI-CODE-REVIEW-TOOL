@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { AUTH_EXPIRED, api } from "../utils/api";
+import { GITLAB_COM, SERVER_KEY, openServer } from "../utils/server";
 
 /** status: "checking" | "offline" | "signedOut" | "signedIn" */
 export const useAuth = () => {
   const [status, setStatus] = useState("checking");
   const [loading, setLoading] = useState(false); // Signing in
   const [error, setError] = useState(null);
+  const [gitlabUrls, setGitlabUrls] = useState([]); // Servers the user can sign in to
 
   const check = useCallback(async () => {
     setStatus("checking");
     setError(null);
     try {
-      const { authenticated } = await api("/auth/check", {}, "GET");
+      const { authenticated, gitlabUrl, gitlabUrls: urls } = await api("/auth/check", {}, "GET");
+      // The backend is deployed separately: an older one only knows gitlab.com
+      setGitlabUrls(urls || [GITLAB_COM]);
+      if (authenticated) openServer(gitlabUrl || GITLAB_COM);
       setStatus(authenticated ? "signedIn" : "signedOut");
     } catch (err) {
       // Not the same as signed out: asking for the token again would not help
@@ -35,11 +40,20 @@ export const useAuth = () => {
     return () => window.removeEventListener(AUTH_EXPIRED, onExpired);
   }, []);
 
-  const login = useCallback(async (token, apiKey, provider) => {
+  // Tabs share the session. When another tab signs in to a different server,
+  // start over here, so that nothing on this screen is sent to the wrong one.
+  useEffect(() => {
+    const onStorage = ({ key }) => key === SERVER_KEY && check();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [check]);
+
+  const login = useCallback(async (credentials) => {
     setLoading(true);
     setError(null);
     try {
-      await api("/auth/login", { token, apiKey, provider });
+      const { gitlabUrl } = await api("/auth/login", credentials);
+      openServer(gitlabUrl || GITLAB_COM);
       setStatus("signedIn");
     } catch (err) {
       setError(err.message);
@@ -56,5 +70,5 @@ export const useAuth = () => {
     }
   }, []);
 
-  return { status, loading, error, check, login, logout };
+  return { status, loading, error, gitlabUrls, check, login, logout };
 };

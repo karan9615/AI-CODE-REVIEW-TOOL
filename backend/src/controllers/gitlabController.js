@@ -3,25 +3,25 @@ import { handle } from "../utils/handle.js";
 
 export const getProjects = handle("Fetching projects", (req) => {
   const { page, per_page, search } = req.query;
-  return gl.getProjects(req.token, { page, perPage: per_page, search });
+  return gl.getProjects(req.gitlab, { page, perPage: per_page, search });
 });
 
-export const getProject = handle("Fetching project", (req) => gl.getProject(req.token, req.params.projectId));
+export const getProject = handle("Fetching project", (req) => gl.getProject(req.gitlab, req.params.projectId));
 
 export const getBranches = handle("Fetching branches", (req) => {
   const { page, search } = req.query;
-  return gl.getBranches(req.token, req.body.projectId, { page, search });
+  return gl.getBranches(req.gitlab, req.body.projectId, { page, search });
 });
 
 export const getProjectMembers = handle("Fetching project members", (req) =>
-  gl.getProjectMembers(req.token, req.params.projectId, req.query.search),
+  gl.getProjectMembers(req.gitlab, req.params.projectId, req.query.search),
 );
 
 export const getMergeRequests = handle("Fetching merge requests", (req) => {
   const { projectId, page, search } = req.body;
-  return gl.findMergeRequests(req.token, projectId, { page, search });
+  return gl.findMergeRequests(req.gitlab, projectId, { page, search });
 });
 
 export const getMergeRequest = handle("Fetching merge request", (req) =>
-  gl.getMRDetails(req.token, req.params.projectId, req.params.mrIid),
+  gl.getMRDetails(req.gitlab, req.params.projectId, req.params.mrIid),
 );

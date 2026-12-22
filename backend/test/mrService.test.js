@@ -4,6 +4,7 @@ import axios from "axios";
 import { mrService } from "../src/services/mrService.js";
 import { getAvailableModels } from "../src/config/aiConfig.js";
 
+const AUTH = { token: "token", url: "https://gitlab.com" };
 const DIFF = `@@ -10,3 +10,4 @@
  function a(u) {
 +  const name = u.name.trim();
@@ -59,8 +60,8 @@ function fakeApis({ review, content = { title: "Add name", description: "Adds na
   return writes;
 }
 
-const review = () => mrService.reviewMR("token", 1, 7, "mistral-large", "key");
-const post = (comments) => mrService.postComments("token", 1, 7, comments);
+const review = () => mrService.reviewMR(AUTH, 1, 7, "mistral-large", "key");
+const post = (comments) => mrService.postComments(AUTH, 1, 7, comments);
 const inline = (writes) => writes.filter((w) => w.url.endsWith("/discussions"));
 const notes = (writes) => writes.filter((w) => w.url.endsWith("/notes")).map((w) => w.body.body);
 
@@ -166,12 +167,12 @@ test("a posted finding is not found or posted again, even from a later page", as
 
 test("generated content is a proposal and writes nothing", async () => {
   const writes = fakeApis({ review: () => null });
-  const forMR = await mrService.generateContent("token", 1, { mrIid: 7 }, "mistral-large", "key");
+  const forMR = await mrService.generateContent(AUTH, 1, { mrIid: 7 }, "mistral-large", "key");
   assert.equal(forMR.title, "Add name");
   assert.deepEqual(forMR.current, { title: "Mine", description: "Mine" });
 
   const forBranches = await mrService.generateContent(
-    "token", 1, { source_branch: "x", target_branch: "main" }, "mistral-large", "key",
+    AUTH, 1, { source_branch: "x", target_branch: "main" }, "mistral-large", "key",
   );
   assert.equal(forBranches.current, null);
   assert.deepEqual(writes, []);
@@ -179,7 +180,7 @@ test("generated content is a proposal and writes nothing", async () => {
 
 test("content generation fails loudly when the AI fails", async () => {
   fakeApis({ review: () => null, content: null });
-  await assert.rejects(mrService.generateContent("token", 1, { mrIid: 7 }, "mistral-large", "key"));
+  await assert.rejects(mrService.generateContent(AUTH, 1, { mrIid: 7 }, "mistral-large", "key"));
 });
 
 test("no Gemini model that Google has shut down is offered", () => {
