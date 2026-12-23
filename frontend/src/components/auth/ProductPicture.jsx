@@ -83,7 +83,10 @@ function Lines({ lines }) {
 export function ProductPicture() {
   return (
     <div className="sticky top-0 hidden h-screen flex-col overflow-hidden bg-picture text-picture-text lg:flex">
-      <div aria-hidden="true" className="picture-fade flex min-h-0 flex-1 flex-col font-mono text-[13px] leading-7">
+      <div
+        aria-hidden="true"
+        className="picture-fade flex min-h-0 select-none flex-1 flex-col font-mono text-[13px] leading-7"
+      >
         {/* Cut off at the top, so that the finding stays in view on a low screen */}
         <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
           <Lines lines={before} />
