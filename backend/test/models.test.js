@@ -5,11 +5,13 @@ import axios from "axios";
 process.env.SESSION_SECRET = "test";
 process.env.GEMINI_API_KEY = "server-google";
 delete process.env.MISTRAL_API_KEY;
+delete process.env.ANTHROPIC_API_KEY;
 const { default: app } = await import("../src/app.js");
 
 let server;
 let sent; // Every request that left, with its key
 let lists;
+let claude; // Its answer to a review request
 const logs = [];
 const refuse = (config, status, data) => {
   throw new axios.AxiosError(`status ${status}`, "ERR", config, {}, { status, data, headers: {}, config });
@@ -24,8 +26,12 @@ before(() => {
     sent.push({ url, key, body: config.data && JSON.parse(config.data) });
     const reply = (data) => ({ data: JSON.stringify(data), status: 200, headers: {}, config });
     if (url === "/user") return reply({ id: 1, username: "k" });
+    if (url.endsWith("anthropic.com/v1/messages")) {
+      sent.at(-1).config = config;
+      return claude.status ? refuse(config, claude.status, claude.data) : reply(claude);
+    }
     if (url.includes("chat/completions")) return reply({ choices: [{ message: { content: [{ type: "thinking", thinking: [] }, { type: "text", text: '{"comments":[]}' }] } }] });
-    const company = ["mistral", "googleapis", "openai"].find((name) => url.includes(name));
+    const company = ["mistral", "googleapis", "openai", "anthropic"].find((name) => url.includes(name));
     if (company) {
       const answer = lists[company];
       return answer.status ? refuse(config, answer.status, answer.data) : reply(answer);
@@ -40,6 +46,7 @@ after(() => server.close());
 const chat = { completion_chat: true };
 beforeEach(() => {
   sent = [];
+  claude = { stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: '{"comments":[]}' }] };
   lists = {
     mistral: { data: [
       { id: "mistral-large-latest", capabilities: chat, aliases: [] },
@@ -56,6 +63,12 @@ beforeEach(() => {
       { name: "models/gemini-3.1-flash-lite", displayName: "Gemini 3.1 Flash Lite", supportedGenerationMethods: ["generateContent"], inputTokenLimit: 1e6 },
       { name: "models/gemini-9-flash-image", displayName: "Image", supportedGenerationMethods: ["generateContent"] },
       { name: "models/text-embedding-004", displayName: "Embed", supportedGenerationMethods: ["embedContent"] },
+    ] },
+    anthropic: { data: [
+      { id: "claude-opus-5-6", display_name: "Claude Opus 5.6", lifecycle: "active", max_input_tokens: 1e6, capabilities: { structured_outputs: { supported: true } } },
+      { id: "claude-sonnet-5-6", display_name: "Claude Sonnet 5.6", lifecycle: "active", max_input_tokens: 1e6, capabilities: { structured_outputs: { supported: true } } },
+      { id: "claude-old", display_name: "Old", lifecycle: "deprecated" },
+      { id: "claude-plain", display_name: "Plain", lifecycle: "active", capabilities: { structured_outputs: { supported: false } } },
     ] },
     openai: { data: ["gpt-4o", "gpt-4o-2024-08-06", "gpt-6-mini", "o4-mini", "gpt-4", "gpt-4o-audio-preview", "gpt-5-codex", "whisper-1"].map((id) => ({ id })) },
   };
@@ -79,6 +92,11 @@ test("lists the current text models of each company, without duplicates", async 
   assert.deepEqual([mistral.body[0].recommended, mistral.body[0].ownKey, mistral.body[0].provider], [true, true, "mistral"]);
   const google = await modelsOf("google", "g1");
   assert.deepEqual(google.body.map((m) => m.label), ["Gemini 3.1 Flash Lite - Recommended", "Gemini 9 Flash"]);
+  const anthropic = await modelsOf("anthropic", "a1");
+  assert.deepEqual(anthropic.body.map((m) => [m.key, m.label]), [
+    ["anthropic/claude-sonnet-5-6", "Claude Sonnet 5.6 - Recommended"],
+    ["anthropic/claude-opus-5-6", "Claude Opus 5.6"],
+  ]);
   assert.deepEqual(keys(await modelsOf("openai", "o1")), ["openai/gpt-4o", "openai/gpt-6-mini", "openai/o4-mini"]);
 });
 
@@ -138,4 +156,30 @@ test("model names cannot be used to reach other addresses", async () => {
     assert.equal((await call("/review-mr", { projectId: 1, mrIid: 7, model }, cookie)).status, 400, String(model));
   }
   assert.deepEqual(sent, []);
+});
+
+test("Claude gets a request that its API accepts", async () => {
+  const cookie = await signIn("anthropic", "a2");
+  const ask = () => call("/review-mr", { projectId: 1, mrIid: 7, model: "anthropic/claude-sonnet-5-6" }, cookie);
+  assert.equal((await ask()).body.status, "clean");
+
+  const { body, key, config } = sent.find((request) => request.config);
+  assert.deepEqual([body.model, key, config.headers["anthropic-version"]], ["claude-sonnet-5-6", "a2", "2026-10-21"]);
+  assert.deepEqual(Object.keys(body).sort(), ["max_tokens", "messages", "model", "output_config"]); // temperature is refused
+  const { items } = body.output_config.format.schema.properties.comments;
+  assert.deepEqual([...items.required].sort(), Object.keys(items.properties).sort());
+  assert.equal(items.required.at(-1), "severity"); // Otherwise the list can end after one finding
+});
+
+test("an unfinished Claude answer is never shown as a clean review", async () => {
+  const cookie = await signIn("anthropic", "a3");
+  const ask = async () => (await call("/review-mr", { projectId: 1, mrIid: 7, model: "claude-sonnet-5-6" }, cookie)).body.error;
+  for (const [stop_reason, message] of [["refusal", /declined/], ["max_tokens", /ran out of space/], ["schema_enforcement_failed", /did not finish/]]) {
+    claude.stop_reason = stop_reason;
+    assert.match(await ask(), message, stop_reason);
+  }
+  claude = { status: 400, data: { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } } };
+  assert.match(await ask(), /Anthropic said: Your credit balance is too low/);
+  claude = { status: 401, data: {} };
+  assert.match(await ask(), /did not accept this API key/);
 });

@@ -57,6 +57,23 @@ const SOURCES = {
         });
     },
   },
+  anthropic: {
+    name: "Anthropic",
+    fetch: (key) =>
+      get("https://api.anthropic.com/v1/models?limit=1000", {
+        Authorization: `Bearer ${key}`,
+        "anthropic-version": "2026-10-21",
+      }),
+    read: ({ data = [] }) =>
+      data.map((m) => ({
+        id: m.id,
+        label: m.display_name,
+        usable:
+          m.lifecycle !== "deprecated" &&
+          m.capabilities?.structured_outputs?.supported !== false &&
+          (m.max_input_tokens ?? MIN_CONTEXT) >= MIN_CONTEXT,
+      })),
+  },
   openai: {
     name: "OpenAI",
     fetch: (key) => get("https://api.openai.com/v1/models", { Authorization: `Bearer ${key}` }),

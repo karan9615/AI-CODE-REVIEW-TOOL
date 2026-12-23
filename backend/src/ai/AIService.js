@@ -1,3 +1,4 @@
+import { anthropicProvider } from "./providers/AnthropicProvider.js";
 import { openaiProvider } from "./providers/OpenAIProvider.js";
 import { googleProvider } from "./providers/GoogleProvider.js";
 import { huggingFaceProvider } from "./providers/HuggingFaceProvider.js";
@@ -17,12 +18,14 @@ const PROVIDER_REGISTRY = {
   google: googleProvider,
   huggingface: huggingFaceProvider,
   mistral: mistralProvider,
+  anthropic: anthropicProvider,
 };
 
 const SERVER_KEYS = {
   google: envConfig.geminiApiKey,
   mistral: process.env.MISTRAL_API_KEY,
   openai: envConfig.openApiKey,
+  anthropic: process.env.ANTHROPIC_API_KEY,
 };
 
 /**

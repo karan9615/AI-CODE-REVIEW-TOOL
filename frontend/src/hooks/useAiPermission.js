@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useModels } from "../context/ModelsContext";
 import { NEVER, permissionStatus, readAnswer, saveAnswer, targetOf } from "../utils/permission";
 
-const COMPANIES = { google: "Google", mistral: "Mistral AI", openai: "OpenAI" };
+const COMPANIES = { google: "Google", mistral: "Mistral AI", openai: "OpenAI", anthropic: "Anthropic" };
 
 /** Whether this user lets the project's code go to the chosen AI company, and ways to change that. */
 export function useAiPermission(project) {
