@@ -9,10 +9,11 @@ function validateEnvironment() {
   const errors = [];
 
   // Check for at least one AI API key
-  const hasApiKey = envConfig.openApiKey || envConfig.geminiApiKey || process.env.MISTRAL_API_KEY;
+  const hasApiKey =
+    envConfig.openApiKey || envConfig.geminiApiKey || process.env.MISTRAL_API_KEY || process.env.ANTHROPIC_API_KEY;
   if (!hasApiKey) {
     errors.push(
-      "At least one AI API key is required (OPENAI_API_KEY, GEMINI_API_KEY or MISTRAL_API_KEY)"
+      "At least one AI API key is required (OPENAI_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY or ANTHROPIC_API_KEY)"
     );
   }
 

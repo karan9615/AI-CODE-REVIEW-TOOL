@@ -12,6 +12,7 @@ const PROVIDERS = [
   { value: "google", label: "Google Gemini" },
   { value: "openai", label: "OpenAI" },
   { value: "mistral", label: "Mistral AI" },
+  { value: "anthropic", label: "Anthropic Claude" },
 ];
 
 const hostOf = (url) => url.replace(/^https?:\/\//, "");

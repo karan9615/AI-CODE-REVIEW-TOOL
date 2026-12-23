@@ -22,7 +22,6 @@ export const inlineReviewSchema = {
           lineId: { type: "string" },
           code: { type: "string" },
           category: { type: "string" },
-          severity: { type: "string" },
           comment: { type: "string" },
           fix: {
             type: ["object", "null"],
@@ -33,8 +32,10 @@ export const inlineReviewSchema = {
             required: ["original", "replacement"],
             additionalProperties: false,
           },
+          // Last on purpose: when an item ends with long text, Claude can stop after the first one
+          severity: { type: "string" },
         },
-        required: ["filePath", "lineId", "code", "category", "severity", "comment", "fix"],
+        required: ["filePath", "lineId", "code", "category", "comment", "fix", "severity"],
         additionalProperties: false,
       },
     },

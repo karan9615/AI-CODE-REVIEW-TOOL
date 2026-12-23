@@ -71,6 +71,7 @@ cp frontend/.env.example frontend/.env
 # Edit backend/.env and add your API keys:
 # OPENAI_API_KEY=your_openai_key_here
 # GEMINI_API_KEY=your_gemini_key_here
+# ANTHROPIC_API_KEY=your_claude_key_here
 ```
 
 3. **Install backend dependencies**
@@ -166,7 +167,7 @@ machine on its network.
 
 ### AI models
 
-With their own API key, users choose from the models that Google, Mistral or OpenAI lists for that key. The list is
+With their own API key, users choose from the models that Google, Mistral, OpenAI or Anthropic lists for that key. The list is
 fetched when they sign in and kept for ten minutes. Models that cannot review code, such as image and embedding models,
 are left out. A listed model can still be refused, because Mistral does not say which ones a plan includes.
 

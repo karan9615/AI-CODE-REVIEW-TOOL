@@ -152,6 +152,26 @@ export const AI_PROVIDERS = {
       },
     ],
   },
+  anthropic: {
+    name: "Anthropic",
+    enabled: true,
+    models: [
+      {
+        key: "claude-sonnet-5-6",
+        label: "Claude Sonnet 5.6 (claude-sonnet-5-6)",
+        provider: "anthropic",
+        config: { model: "claude-sonnet-5-6" },
+        recommended: true,
+      },
+      {
+        key: "claude-haiku-5-5",
+        label: "Claude Haiku 5.5 (claude-haiku-5-5) - Cheapest",
+        provider: "anthropic",
+        config: { model: "claude-haiku-5-5" },
+        recommended: false,
+      },
+    ],
+  },
 };
 
 /**
