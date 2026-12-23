@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Moon, Sun } from "lucide-react";
+import { ProductPicture } from "./ProductPicture";
 import { Alert } from "../common/Alert";
 import { Logo } from "../common/AppShell";
 import { Button } from "../ui/Button";
@@ -12,57 +13,6 @@ const PROVIDERS = [
   { value: "openai", label: "OpenAI" },
   { value: "mistral", label: "Mistral AI" },
 ];
-
-const DEMO = [
-  { line: 41, sign: "", code: "const session = await load(id);" },
-  { line: 42, sign: "+", code: "return session.user.name;", target: true },
-];
-
-/** The product in one picture: a finding, its line, and the user's decision. */
-function Demo() {
-  return (
-    <div
-      aria-hidden="true"
-      className="w-full max-w-md overflow-hidden rounded-xl border border-brand-line bg-brand-raised text-white shadow-float"
-    >
-      <div className="p-5">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4A1D29] px-2.5 py-0.5 text-[13px] font-medium text-[#FFA5A9]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#E5484D]" /> Critical
-        </span>
-        <p className="mt-3 text-[15px] font-semibold leading-6">An expired session has no user, so this line throws.</p>
-        <div className="mt-4 overflow-hidden rounded-lg border border-brand-line font-mono text-[13px] leading-7">
-          {DEMO.map(({ line, sign, code, target }) => (
-            <div key={line} className={`flex ${sign ? "bg-[#14302A]" : "bg-brand"}`}>
-              <span
-                className={`w-11 shrink-0 pr-2.5 text-right ${target ? "bg-accent font-semibold" : "text-brand-muted"}`}
-              >
-                {line}
-              </span>
-              <span className="w-6 shrink-0 text-center text-brand-muted">{sign}</span>
-              <span className="truncate">{code}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="flex items-center gap-2.5 border-t border-brand-line bg-[#241D45] px-5 py-3.5 text-sm font-medium">
-        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-accent">
-          <svg
-            viewBox="0 0 24 24"
-            className="h-4 w-4"
-            fill="none"
-            stroke="white"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M6 12.5l4 4 8-9" />
-          </svg>
-        </span>
-        Post this comment
-      </div>
-    </div>
-  );
-}
 
 const hostOf = (url) => url.replace(/^https?:\/\//, "");
 
@@ -167,12 +117,7 @@ export function LoginView({ loading, error, gitlabUrls, onLogin }) {
         </div>
       </div>
 
-      <div className="hidden flex-col items-center justify-center gap-10 bg-brand px-12 lg:flex">
-        <Demo />
-        <p className="max-w-md text-center text-xl font-medium leading-8 text-white">
-          The AI reads your merge request. You choose which of its comments your team sees.
-        </p>
-      </div>
+      <ProductPicture />
     </main>
   );
 }

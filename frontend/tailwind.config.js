@@ -27,6 +27,8 @@ export default {
         deleted: { DEFAULT: token("deleted"), gutter: token("deleted-gutter") },
         // The logo's own background. The same in both themes.
         brand: { DEFAULT: "#0D0F1C", raised: "#1A1C2E", line: "#262940", muted: "#A5A7C2" },
+        // The picture next to the sign-in form: the logo's violet, darkened. The same in both themes.
+        picture: { DEFAULT: "#1F1450", line: "#4A3C8C", text: "#B9AEE8", added: "#15403F", deleted: "#451A4C" },
       },
       boxShadow: {
         card: "0 1px 2px rgb(var(--shadow) / 0.04), 0 2px 8px -2px rgb(var(--shadow) / 0.05)",
