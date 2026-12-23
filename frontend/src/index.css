@@ -100,6 +100,17 @@
 }
 
 @layer components {
+  /* Clears the space for the sentence at the bottom */
+  .picture-fade {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 22%,
+      black calc(100% - 11.5rem),
+      transparent calc(100% - 7rem)
+    );
+  }
+
   .card {
     @apply rounded-xl border border-line bg-panel shadow-card;
   }
